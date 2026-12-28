@@ -47,14 +47,15 @@ const ringLines = (out: number[], r: Ring, z: number) => {
 }
 
 /** The allowed space as one glass block: outer walls, terraces where it steps back, and outlines at each step. */
-export const envelopeGeometry = (slices: Slice[]): { faces: BufferGeometry; lines: BufferGeometry } => {
+export const envelopeGeometry = (slices: Slice[], every = 1): { faces: BufferGeometry; lines: BufferGeometry } => {
   const t = new Tris()
   const lines: number[] = []
   // Floors with the same shape are drawn as one block.
   let from = 0, drawn = -100
   slices.forEach((s, i) => {
     const next = slices[i + 1]
-    if (next && Math.abs(next.area - s.area) < 0.05) return
+    // While dragging, `every` groups floors to stay quick; each group is drawn with its smallest (top) floor.
+    if (next && (Math.abs(next.area - s.area) < 0.05 || (i + 1) % every)) return
     t.walls(s.shape, slices[from].bottom, s.top)
     t.flat(next ? subtract(s.shape, next.shape) : s.shape, s.top)
     for (const r of s.shape) {

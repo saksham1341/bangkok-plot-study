@@ -169,10 +169,10 @@ export class SiteScene {
     this.redraw()
   }
 
-  setEnvelope(slices: Slice[], visible: boolean) {
+  setEnvelope(slices: Slice[], visible: boolean, quick = false) {
     clear(this.envelope)
     if (visible && slices.length) {
-      const g = envelopeGeometry(slices)
+      const g = envelopeGeometry(slices, quick && slices.length > 15 ? 4 : 1)
       this.envelope.add(new THREE.Mesh(g.faces, this.mats.envelope), new THREE.LineSegments(g.lines, this.mats.envelopeLine))
     }
     this.redraw()

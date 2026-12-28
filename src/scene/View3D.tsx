@@ -22,7 +22,7 @@ export const View3D = ({ viewHeight, slices, showEnvelope, ghost, design, use, s
     return () => { s.stop(); sceneRef.current = null }
   }, [])
   useEffect(() => { sceneRef.current?.setPlot(plot, sides, activeSide) }, [plot, sides, activeSide])
-  useEffect(() => { sceneRef.current?.setEnvelope(slices, showEnvelope) }, [slices, showEnvelope])
+  useEffect(() => { sceneRef.current?.setEnvelope(slices, showEnvelope, dragging) }, [slices, showEnvelope, dragging])
   useEffect(() => { sceneRef.current?.setDesign(design, use) }, [design, use])
   useEffect(() => { sceneRef.current?.setGhost(ghost) }, [ghost])
   useEffect(() => { sceneRef.current?.light((rule && LIT[rule]) || []) }, [design, use, rule])

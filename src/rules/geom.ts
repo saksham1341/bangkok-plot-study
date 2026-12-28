@@ -85,6 +85,32 @@ export const capsule = (a: Pt, b: Pt, d: number): Ring => {
   return out
 }
 
+/**
+ * Cut away everything within d of each line. Same result as cutting with capsules, but faster:
+ * lines too far off to matter are skipped, and where the shape lies alongside the straight part
+ * of a line, the round ends are left out.
+ */
+export const cutBack = (s: Shape, lines: { a: Pt; b: Pt; d: number }[]): Shape => {
+  const cuts: Shape = []
+  for (const { a, b, d } of lines) {
+    const dx = b[0] - a[0], dy = b[1] - a[1], l = Math.hypot(dx, dy)
+    if (l < 1e-6) { cuts.push(capsule(a, b, d)); continue }
+    const ux = dx / l, uy = dy / l
+    let t0 = Infinity, t1 = -Infinity, n0 = Infinity, n1 = -Infinity
+    for (const r of s) for (const [x, y] of r) {
+      const t = (x - a[0]) * ux + (y - a[1]) * uy, n = (y - a[1]) * ux - (x - a[0]) * uy
+      if (t < t0) t0 = t; if (t > t1) t1 = t; if (n < n0) n0 = n; if (n > n1) n1 = n
+    }
+    const w = d + 0.002
+    if (n0 > w + 0.01 || n1 < -w - 0.01 || t0 > l + w + 0.01 || t1 < -w - 0.01) continue
+    if (t0 < 0.01 || t1 > l - 0.01) { cuts.push(capsule(a, b, d)); continue }
+    const at = (t: number, n: number): Pt => [a[0] + ux * t - uy * n, a[1] + uy * t + ux * n]
+    const lo = Math.max(0, t0 - 1), hi = Math.min(l, t1 + 1)
+    cuts.push([at(lo, -w), at(hi, -w), at(hi, w), at(lo, w)])
+  }
+  return subtract(s, cuts)
+}
+
 /** Even-odd test, works for shapes with holes. */
 export const pointInShape = (p: Pt, s: Shape): boolean => {
   let inside = false

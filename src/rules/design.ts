@@ -8,7 +8,7 @@
  * may go, and keep the one that gets closest to the most floor area the law allows.
  * Whether the result really is legal is decided by `check.ts`, which shares no geometry code with this file.
  */
-import { capsule, distToSegment, inset, intersect, parts, plain, pointInShape, ringArea, segmentDistance, shapeArea, subtract, union, type Pt, type Ring, type Shape } from './geom'
+import { cutBack, distToSegment, inset, intersect, parts, plain, pointInShape, ringArea, segmentDistance, shapeArea, subtract, union, type Pt, type Ring, type Shape } from './geom'
 import { ASSUME, greenStrip, openShare, PARKING, PLAN, TALL } from './law'
 import { allowedAt, keepsAt, reachableByFireEngine, type Keep } from './envelope'
 import { frontage, roadLines, roadOf, sideOf, type RoadLine } from './site'
@@ -184,7 +184,7 @@ const usable = (s: Shape, width: number): Shape => intersect(inset(inset(s, widt
 
 /** Where the ground floor may stand at all, before thinking about open space. */
 const legalGround = (x: Ctx): Shape =>
-  plain(usable(subtract(x.ground, x.keeps[0].filter((k) => k.d > 0).map((k) => capsule(k.a, k.b, k.d))), x.tall ? 10 : Math.min(5, Math.sqrt(x.plotArea) / 5)))
+  plain(usable(cutBack(x.ground, x.keeps[0].filter((k) => k.d > 0)), x.tall ? 10 : Math.min(5, Math.sqrt(x.plotArea) / 5)))
 
 /** The largest base inside `from` that leaves enough open and planted ground, no bigger than `want`. */
 const baseShape = (x: Ctx, from: Shape, want: number): Shape => {
@@ -238,7 +238,7 @@ const steppedOn = (x: Ctx, base: Shape): Design | null => {
   let left = x.legal, court: Shape | null = null, shape = base, last: number[] = []
   for (let k = 0; k < x.c.slices.length; k++) {
     const cut = x.keeps[k].filter((q, i) => q.d > (last[i] ?? 0))
-    if (cut.length) shape = plain(usable(subtract(shape, cut.map((q) => capsule(q.a, q.b, q.d))), min))
+    if (cut.length) shape = plain(usable(cutBack(shape, cut), min))
     last = x.keeps[k].map((q) => q.d)
     let plate = shape
     if (k > parkFloors) {
@@ -383,7 +383,7 @@ const blocks = (x: Ctx, shape: 'tower' | 'slab'): Design | null => {
     baseFloors = Math.max(1, Math.min(Math.ceil(est / shapeArea(base)) + 1, Math.floor(x.keeps.length * 0.6), Math.min(...got.map((o) => o.top)) - 1))
     low = []
     for (let k = 0; k < baseFloors; k++) {
-      const cut = plain(usable(subtract(base, x.keeps[k].filter((q) => q.d > 0).map((q) => capsule(q.a, q.b, q.d))), 5))
+      const cut = plain(usable(cutBack(base, x.keeps[k].filter((q) => q.d > 0)), 5))
       low.push(k ? intersect(union([...cut, ...rings]), low[k - 1]) : base)
     }
     lowArea = low.reduce((t, q) => t + shapeArea(q), 0)

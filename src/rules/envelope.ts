@@ -5,7 +5,7 @@
  * plot sides, roads, water, the special road strips, and the far side of the road (height rule).
  * What is left is the flat shape that floor may fill. Stacked up, the shapes are the 3D envelope.
  */
-import { capsule, parts, ringArea, segmentDistance, shapeArea, subtract, type Pt, type Ring, type Shape } from './geom'
+import { capsule, cutBack, parts, ringArea, segmentDistance, shapeArea, subtract, type Pt, type Ring, type Shape } from './geom'
 import { canalSetback, floorStack, greenStrip, openShare, PLAN, riverSetback, ROAD_TEST, roadSetback, STRIPS, TALL } from './law'
 import { cleanSite, frontage, heightRoads, plotDepthFrom, plotProblem, roadLines, roadOf, sideOf, touchingRoads, type RoadLine } from './site'
 import type { Brief, Cap, ClassId, ClassResult, Site, Study } from './types'
@@ -56,7 +56,7 @@ export const keepsAt = (site: Site, lines: RoadLine[], cls: ClassId, z: number, 
 
 /** The flat shape a floor with its top at height z may fill. */
 export const allowedAt = (site: Site, lines: RoadLine[], cls: ClassId, z: number, brief: Brief): Shape =>
-  subtract([site.plot], keepsAt(site, lines, cls, z, brief).filter((k) => k.d > 0).map((k) => capsule(k.a, k.b, k.d)))
+  cutBack([site.plot], keepsAt(site, lines, cls, z, brief).filter((k) => k.d > 0))
 
 /**
  * High-rise only: a strip 12 m wide must run from a qualifying road to the building (MR33 cl. 2).
@@ -124,7 +124,7 @@ const studyClass = (site: Site, lines: RoadLine[], brief: Brief, id: ClassId, pl
     if (top >= roofBelow) break
     const keeps = keepsAt(site, lines, id, top, brief)
     const last = done
-    shape = subtract(shape, keeps.filter((x, i) => x.d > (last[i] ?? 0)).map((x) => capsule(x.a, x.b, x.d)))
+    shape = cutBack(shape, keeps.filter((x, i) => x.d > (last[i] ?? 0)))
     done = keeps.map((x) => x.d)
     const area = shapeArea(shape)
     if (area < 1) break
