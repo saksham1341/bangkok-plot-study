@@ -3,7 +3,8 @@ import type { Pt, Shape } from './geom'
 export type Use = 'condo' | 'office' | 'hotel'
 /** Where the law can be read two ways: strict (default) or looser. See DECISIONS.md, D4. */
 export type Reading = 'strict' | 'looser'
-export type StripId = 'naradhiwas' | 'rama3' | 'ratchada'
+/** 'other' = a road on the list of special strips whose ordinance we have not read. */
+export type StripId = 'naradhiwas' | 'rama3' | 'ratchada' | 'other'
 
 export interface Road {
   id: string
@@ -15,6 +16,9 @@ export interface Road {
   /** One of the 40 roads where the plan asks for a 2 m planted strip. */
   greenStrip?: boolean
   /** A road with a special 15 m strip ordinance. */
+  // Where the width came from: the plan's list, our guess, or typed by the user.
+  basis?: 'list' | 'guess' | 'you'
+  note?: string
   strip?: StripId | null
 }
 

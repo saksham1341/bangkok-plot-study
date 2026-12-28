@@ -53,6 +53,8 @@ export const riverSetback = (z: number): number => (z <= 8 ? 6 : z <= 16 ? 15 : 
 export const STRIPS: Record<StripId, { depth: number; maxTop: number; maxFloorArea: number; uses: Use[] }> = {
   naradhiwas: { depth: 15, maxTop: 12, maxFloorArea: 1000, uses: ['condo'] },
   rama3: { depth: 15, maxTop: 15, maxFloorArea: 2000, uses: ['condo'] },
+  // On the list of 37 roads with a strip rule, but we have not read this one. We assume nothing may stand there.
+  other: { depth: 15, maxTop: 0, maxFloorArea: 0, uses: [] },
   // Bans "large buildings": over 2,000 m², or 15 m and over 1,000 m².
   ratchada: { depth: 15, maxTop: 14.99, maxFloorArea: 2000, uses: ['condo'] },
 }

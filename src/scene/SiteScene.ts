@@ -1,0 +1,290 @@
+/** The 3D view. Plain Three.js: it is told what to show, and draws a frame only when something changed. */
+import * as THREE from 'three'
+import { OrbitControls } from 'three/addons/controls/OrbitControls.js'
+import type { LonLat } from '../data/project'
+import { loadTile, tilesAround, type Tile } from '../data/tiles'
+import { bounds, pointInShape, segmentsTouch, type Pt, type Shape } from '../rules/geom'
+import type { Side, Slice } from '../rules/types'
+import { band, buildingGeometry, envelopeGeometry, Tris } from './meshes'
+
+export const COLOURS = {
+  sky: 0xe9eef0, ground: 0xdfe4e1, road: 0xf4f5f3, high: 0xe9ebe9, rail: 0xc9d2d3, water: 0xb4d0d8, park: 0xc8d9bd, building: 0xffffff,
+  plot: 0x0f5c5c, plotFill: 0xf6efe0, envelope: 0xf2a33a, envelopeLine: 0xb86f10,
+}
+export const SIDE_COLOURS: Record<Side['kind'], number> = { neighbour: 0x5d6b69, road: 0xd1495b, canal: 0x2f7f9d, river: 0x2f7f9d }
+
+interface Loaded { tile: Tile; group: THREE.Group; buildings: ReturnType<typeof buildingGeometry> | null }
+const VIEW = 700
+
+export class SiteScene {
+  readonly scene = new THREE.Scene()
+  readonly camera = new THREE.PerspectiveCamera(38, 1, 1, 6000)
+  readonly renderer: THREE.WebGLRenderer
+  readonly controls: OrbitControls
+  readonly sun = new THREE.DirectionalLight(0xfff4e2, 2.5)
+  /** Meshes for the proposed design; also what the download contains. */
+  readonly design = new THREE.Group()
+  private city = new THREE.Group()
+  private envelope = new THREE.Group()
+  private plotGroup = new THREE.Group()
+  private tiles = new Map<string, Loaded>()
+  private wanted = 0
+  private plot: Pt[] = []
+  private anchor: LonLat | null = null
+  private dirty = true
+  private flight: { t: number; from: THREE.Vector3; to: THREE.Vector3; a: THREE.Vector3; b: THREE.Vector3 } | null = null
+  private raf = 0
+  private mats = {
+    building: new THREE.MeshLambertMaterial({ color: COLOURS.building, vertexColors: true }),
+    road: new THREE.MeshLambertMaterial({ color: COLOURS.road, side: THREE.DoubleSide }),
+    high: new THREE.MeshLambertMaterial({ color: COLOURS.high, side: THREE.DoubleSide }),
+    rail: new THREE.MeshLambertMaterial({ color: COLOURS.rail, side: THREE.DoubleSide }),
+    water: new THREE.MeshLambertMaterial({ color: COLOURS.water, side: THREE.DoubleSide }),
+    park: new THREE.MeshLambertMaterial({ color: COLOURS.park, side: THREE.DoubleSide }),
+    plot: new THREE.MeshLambertMaterial({ color: COLOURS.plotFill, side: THREE.DoubleSide }),
+    envelope: new THREE.MeshLambertMaterial({ color: COLOURS.envelope, transparent: true, opacity: 0.2, depthWrite: false, side: THREE.DoubleSide, emissive: COLOURS.envelope, emissiveIntensity: 0.35 }),
+    envelopeLine: new THREE.LineBasicMaterial({ color: COLOURS.envelopeLine, transparent: true, opacity: 0.55 }),
+  }
+  /** Milliseconds spent on recent frames, for the speed check. */
+  frames: number[] = []
+
+  constructor(private host: HTMLElement) {
+    this.renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance', preserveDrawingBuffer: false })
+    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, 1.5))
+    this.renderer.shadowMap.enabled = true
+    this.renderer.shadowMap.type = THREE.PCFShadowMap
+    this.renderer.shadowMap.autoUpdate = false
+    this.scene.background = new THREE.Color(COLOURS.sky)
+    this.scene.fog = new THREE.Fog(COLOURS.sky, 650, 1500)
+    host.appendChild(this.renderer.domElement)
+
+    this.scene.add(new THREE.HemisphereLight(0xffffff, 0xb9c4c0, 1.55), this.sun, this.sun.target)
+    this.sun.castShadow = true
+    this.sun.shadow.mapSize.set(2048, 2048)
+    this.sun.shadow.bias = -0.0006
+    this.sun.shadow.normalBias = 0.6
+    this.setSun(135, 50)
+
+    const ground = new THREE.Mesh(new THREE.CircleGeometry(3000, 48).rotateX(-Math.PI / 2), new THREE.MeshLambertMaterial({ color: COLOURS.ground }))
+    ground.receiveShadow = true
+    ground.position.y = -0.05
+    this.scene.add(ground, this.city, this.plotGroup, this.envelope, this.design)
+
+    this.controls = new OrbitControls(this.camera, this.renderer.domElement)
+    this.controls.enableDamping = true
+    this.controls.dampingFactor = 0.12
+    this.controls.maxPolarAngle = Math.PI / 2 - 0.03
+    this.controls.minDistance = 25
+    this.controls.maxDistance = 1400
+    this.controls.addEventListener('change', () => { this.dirty = true })
+    this.controls.addEventListener('start', () => { this.flight = null })
+    this.camera.position.set(120, 140, 180)
+    const ro = new ResizeObserver(() => this.resize())
+    ro.observe(host)
+    this.stop = () => { cancelAnimationFrame(this.raf); ro.disconnect(); this.controls.dispose(); this.renderer.dispose(); this.renderer.domElement.remove() }
+    this.resize()
+    this.loop()
+  }
+  stop: () => void
+
+  private resize() {
+    const w = this.host.clientWidth || 1, h = this.host.clientHeight || 1
+    this.renderer.setSize(w, h)
+    this.camera.aspect = w / h
+    this.camera.updateProjectionMatrix()
+    this.dirty = true
+  }
+  private loop = () => {
+    this.raf = requestAnimationFrame(this.loop)
+    if (this.flight) {
+      const f = this.flight
+      f.t = Math.min(1, f.t + 1 / 45)
+      const e = 1 - (1 - f.t) ** 3
+      this.camera.position.lerpVectors(f.from, f.to, e)
+      this.controls.target.lerpVectors(f.a, f.b, e)
+      if (f.t === 1) this.flight = null
+      this.dirty = true
+    }
+    this.controls.update()
+    if (!this.dirty) return
+    this.dirty = false
+    const t = performance.now()
+    this.renderer.render(this.scene, this.camera)
+    this.frames.push(performance.now() - t)
+    if (this.frames.length > 240) this.frames.shift()
+  }
+  redraw(shadows = false) { if (shadows) this.renderer.shadowMap.needsUpdate = true; this.dirty = true }
+
+  /** Sun direction: degrees clockwise from north, and degrees above the horizon. */
+  setSun(azimuth: number, altitude: number) {
+    const a = (azimuth * Math.PI) / 180, h = (Math.max(altitude, 1) * Math.PI) / 180, d = 900
+    const c = this.centre()
+    this.sun.target.position.set(c[0], 0, -c[1])
+    this.sun.position.set(c[0] + d * Math.sin(a) * Math.cos(h), d * Math.sin(h), -c[1] - d * Math.cos(a) * Math.cos(h))
+    this.sun.target.updateMatrixWorld()
+    const s = this.sun.shadow.camera, r = 380
+    s.left = -r; s.right = r; s.top = r; s.bottom = -r; s.near = 50; s.far = 2200
+    s.updateProjectionMatrix()
+    this.redraw(true)
+  }
+  private centre(): Pt {
+    if (!this.plot.length) return [0, 0]
+    const [x0, y0, x1, y1] = bounds([this.plot])
+    return [(x0 + x1) / 2, (y0 + y1) / 2]
+  }
+
+  /** Move the camera so the plot and a building of this height fill the view. */
+  fly(height: number, instant = false) {
+    const [x0, y0, x1, y1] = bounds([this.plot.length ? this.plot : [[-30, -30], [30, 30]]])
+    const size = Math.max(x1 - x0, y1 - y0, 40), h = Math.min(height, 160)
+    const b = new THREE.Vector3((x0 + x1) / 2, h * 0.38, -(y0 + y1) / 2)
+    const d = Math.max(size * 1.25, h * 1.15) + 95
+    const narrow = Math.max(1, 1.25 / this.camera.aspect)
+    const to = b.clone().add(new THREE.Vector3(0.62, 0.52, 0.78).normalize().multiplyScalar(d * 1.25 * narrow))
+    if (instant) { this.camera.position.copy(to); this.controls.target.copy(b); this.dirty = true } else this.flight = { t: 0, from: this.camera.position.clone(), to, a: this.controls.target.clone(), b }
+  }
+
+  setPlot(plot: Pt[], sides: Side[], active: number | null) {
+    this.plot = plot
+    clear(this.plotGroup)
+    if (plot.length >= 3) {
+      const t = new Tris()
+      t.flat([plot], 0.24)
+      const fill = new THREE.Mesh(t.geometry(), this.mats.plot)
+      fill.receiveShadow = true
+      this.plotGroup.add(fill)
+      plot.forEach((a, i) => {
+        const b = plot[(i + 1) % plot.length], e = new Tris()
+        band(e, [a, b], i === active ? 1.8 : 0.9, 0.34)
+        this.plotGroup.add(new THREE.Mesh(e.geometry(), edgeMaterial(sides[i]?.kind ?? 'neighbour')))
+      })
+      this.hideCovered()
+    }
+    this.redraw()
+  }
+
+  setEnvelope(slices: Slice[], visible: boolean) {
+    clear(this.envelope)
+    if (visible && slices.length) {
+      const g = envelopeGeometry(slices)
+      this.envelope.add(new THREE.Mesh(g.faces, this.mats.envelope), new THREE.LineSegments(g.lines, this.mats.envelopeLine))
+    }
+    this.redraw()
+  }
+
+  /** Load the city around the plot. Safe to call often: it only fetches what is missing. */
+  async loadCity(anchor: LonLat, onTiles: (t: Tile[]) => void) {
+    const turn = ++this.wanted
+    if (this.anchor !== anchor) {
+      this.anchor = anchor
+      this.tiles.forEach((t) => clear(t.group))
+      this.tiles.clear()
+      this.city.clear()
+    }
+    const need = tilesAround(anchor, this.centre(), VIEW)
+    const keys = new Set(need.map((t) => `${t.x}/${t.y}`))
+    this.tiles.forEach((t, k) => { if (!keys.has(k)) { this.city.remove(t.group); clear(t.group); this.tiles.delete(k) } })
+    await Promise.all(need.map(async ({ x, y }) => {
+      const k = `${x}/${y}`
+      if (this.tiles.has(k)) return
+      const tile = await loadTile(x, y, anchor).catch(() => null)
+      if (!tile || turn !== this.wanted || this.tiles.has(k)) return
+      this.tiles.set(k, this.buildTile(tile))
+      this.hideCovered()
+      this.redraw(true)
+    }))
+    if (turn === this.wanted) onTiles([...this.tiles.values()].map((t) => t.tile))
+  }
+
+  private buildTile(tile: Tile): Loaded {
+    const group = new THREE.Group()
+    const add = (t: Tris, m: THREE.Material, cast = false) => {
+      if (!t.p.length) return
+      const mesh = new THREE.Mesh(t.geometry(), m)
+      mesh.receiveShadow = true
+      mesh.castShadow = cast
+      group.add(mesh)
+    }
+    const park = new Tris(), water = new Tris(), road = new Tris(), high = new Tris(), rail = new Tris()
+    for (const r of tile.green) if (r.length > 3) park.flat([r.slice(0, -1)], 0.02)
+    for (const w of tile.water) if (w.ring.length > 3) water.flat([w.ring.slice(0, -1)], 0.05)
+    for (const c of tile.canals) band(water, c, 6, 0.04)
+    for (const r of tile.roads) if (r.high) deck(high, r.line, r.width, 13); else band(road, r.line, r.width, 0.1 + r.width / 200)
+    for (const r of tile.rail) deck(rail, r, 8, 14)
+    add(park, this.mats.park); add(water, this.mats.water); add(road, this.mats.road); add(high, this.mats.high, true); add(rail, this.mats.rail, true)
+    let buildings: Loaded['buildings'] = null
+    if (tile.count.length) {
+      buildings = buildingGeometry(tile)
+      const mesh = new THREE.Mesh(buildings.geometry, this.mats.building)
+      mesh.castShadow = mesh.receiveShadow = true
+      group.add(mesh)
+    }
+    this.city.add(group)
+    return { tile, group, buildings }
+  }
+
+  /** Existing buildings that stand on the plot are assumed cleared, so hide them. */
+  private hideCovered() {
+    if (this.plot.length < 3) return
+    const [x0, y0, x1, y1] = bounds([this.plot]), shape: Shape = [this.plot]
+    this.tiles.forEach(({ tile, buildings }) => {
+      if (!buildings) return
+      const pos = buildings.geometry.getAttribute('position') as THREE.BufferAttribute
+      let c = 0, changed = false
+      for (let i = 0; i < tile.count.length; i++) {
+        const m = tile.count[i], from = c
+        c += m * 2
+        const ring: Pt[] = []
+        let a0 = Infinity, b0 = Infinity, a1 = -Infinity, b1 = -Infinity
+        for (let j = 0; j < m; j++) {
+          const x = tile.corners[from + j * 2], y = tile.corners[from + j * 2 + 1]
+          a0 = Math.min(a0, x); a1 = Math.max(a1, x); b0 = Math.min(b0, y); b1 = Math.max(b1, y)
+        }
+        let hide = 0
+        if (a0 < x1 && a1 > x0 && b0 < y1 && b1 > y0) {
+          for (let j = 0; j < m; j++) ring.push([tile.corners[from + j * 2], tile.corners[from + j * 2 + 1]])
+          // Pull the outline in by a tenth so a neighbour that only touches the line stays.
+          const mx = ring.reduce((t, p) => t + p[0], 0) / m, my = ring.reduce((t, p) => t + p[1], 0) / m
+          const r = ring.map((p): Pt => [mx + (p[0] - mx) * 0.85, my + (p[1] - my) * 0.85])
+          hide = pointInShape([mx, my], shape) || r.some((p) => pointInShape(p, shape)) || this.plot.some((p) => pointInShape(p, [r])) ||
+            r.some((p, j) => this.plot.some((q, k) => segmentsTouch(p, r[(j + 1) % m], q, this.plot[(k + 1) % this.plot.length]))) ? 1 : 0
+        }
+        if (hide !== buildings.hidden[i]) {
+          buildings.hidden[i] = hide
+          changed = true
+          // Hidden buildings are sunk far below the ground.
+          for (let k = buildings.start[i]; k < buildings.start[i + 1]; k++) pos.setY(k, pos.getY(k) + (hide ? -5000 : 5000))
+        }
+      }
+      if (changed) { pos.needsUpdate = true; this.redraw(true) }
+    })
+  }
+}
+
+/** A raised road or railway: top, underside, and pillars. */
+const deck = (t: Tris, line: Pt[], width: number, z: number) => {
+  band(t, line, width, z)
+  band(t, line, width, z - 1.4)
+  let run = 15
+  for (let i = 0; i + 1 < line.length; i++) {
+    const a = line[i], b = line[i + 1], l = Math.hypot(b[0] - a[0], b[1] - a[1])
+    if (l < 0.01) continue
+    const u: Pt = [(b[0] - a[0]) / l, (b[1] - a[1]) / l], n: Pt = [-u[1] * width / 2, u[0] * width / 2]
+    t.walls([[[a[0] - n[0], a[1] - n[1]], [b[0] - n[0], b[1] - n[1]], [b[0] + n[0], b[1] + n[1]], [a[0] + n[0], a[1] + n[1]]]], z - 1.4, z)
+    for (; run < l; run += 30) {
+      const x = a[0] + u[0] * run, y = a[1] + u[1] * run
+      t.walls([[[x - 1, y - 1], [x + 1, y - 1], [x + 1, y + 1], [x - 1, y + 1]]], 0, z - 1.4)
+    }
+    run -= l
+  }
+}
+export const clear = (g: THREE.Object3D) => {
+  g.traverse((o) => { const m = o as THREE.Mesh; m.geometry?.dispose() })
+  g.clear()
+}
+
+const edges = new Map<string, THREE.Material>()
+const edgeMaterial = (k: Side['kind']) => {
+  if (!edges.has(k)) edges.set(k, new THREE.MeshBasicMaterial({ color: SIDE_COLOURS[k], side: THREE.DoubleSide }))
+  return edges.get(k)!
+}

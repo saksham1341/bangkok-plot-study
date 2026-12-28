@@ -1,0 +1,174 @@
+/** The flat map: draw a plot, drag its corners, and pick a side to label. */
+import type { Feature, FeatureCollection } from 'geojson'
+import { Map as MapGL, NavigationControl, setWorkerUrl, type GeoJSONSource, type MapMouseEvent, type MapTouchEvent } from 'maplibre-gl'
+import 'maplibre-gl/dist/maplibre-gl.css'
+import workerUrl from 'maplibre-gl/dist/maplibre-gl-worker.mjs?worker&url'
+import { useEffect, useRef, useState } from 'react'
+import { useStore } from '../app/store'
+import { toLocal, toLonLat } from '../data/project'
+import type { Pt } from '../rules/geom'
+
+setWorkerUrl(workerUrl)
+
+const SIDE = { neighbour: '#5d6b69', road: '#d1495b', canal: '#2f7f9d', river: '#2f7f9d' }
+const empty = { type: 'FeatureCollection' as const, features: [] }
+type F = Feature
+
+export const PlotMap = ({ zones }: { zones: FeatureCollection | null }) => {
+  const host = useRef<HTMLDivElement>(null)
+  const map = useRef<MapGL | null>(null)
+  const [ready, setReady] = useState(false)
+  const [failed, setFailed] = useState(false)
+  const s = useStore()
+
+  useEffect(() => {
+    const st = useStore.getState()
+    const m = new MapGL({
+      container: host.current!, style: 'https://tiles.openfreemap.org/styles/positron', center: [st.anchor.lon, st.anchor.lat], zoom: 16.4,
+      minZoom: 9.5, maxZoom: 20, maxBounds: [[100.1, 13.35], [101.1, 14.1]], attributionControl: { compact: true }, dragRotate: false, pitchWithRotate: false, touchPitch: false, doubleClickZoom: false,
+    })
+    map.current = m
+    m.touchZoomRotate.disableRotation()
+    m.addControl(new NavigationControl({ showCompass: false }), 'top-right')
+    m.on('error', () => { if (!m.isStyleLoaded()) setFailed(true) })
+    m.on('load', () => {
+      const src = (id: string) => m.addSource(id, { type: 'geojson', data: empty })
+      ;['zones', 'plot', 'sides', 'corners', 'draw'].forEach(src)
+      m.addLayer({ id: 'zones', type: 'fill', source: 'zones', paint: { 'fill-color': '#d1495b', 'fill-opacity': ['interpolate', ['linear'], ['zoom'], 10, 0.32, 16, 0.09] } })
+      m.addLayer({ id: 'zones-line', type: 'line', source: 'zones', paint: { 'line-color': '#d1495b', 'line-opacity': 0.55, 'line-width': 1.2, 'line-dasharray': [3, 2] } })
+      m.addLayer({ id: 'plot', type: 'fill', source: 'plot', paint: { 'fill-color': '#f2a33a', 'fill-opacity': 0.28 } })
+      m.addLayer({ id: 'sides-hit', type: 'line', source: 'sides', paint: { 'line-width': 18, 'line-opacity': 0 } })
+      m.addLayer({ id: 'sides', type: 'line', source: 'sides', layout: { 'line-cap': 'round' }, paint: { 'line-color': ['get', 'c'], 'line-width': ['case', ['get', 'on'], 7, 3.5] } })
+      m.addLayer({ id: 'draw', type: 'line', source: 'draw', filter: ['==', '$type', 'LineString'], paint: { 'line-color': '#0f5c5c', 'line-width': 2.5, 'line-dasharray': [2, 1.4] } })
+      m.addLayer({ id: 'draw-pts', type: 'circle', source: 'draw', filter: ['==', '$type', 'Point'], paint: { 'circle-radius': ['case', ['get', 'first'], 8, 5], 'circle-color': '#fff', 'circle-stroke-color': '#0f5c5c', 'circle-stroke-width': 2.5 } })
+      m.addLayer({ id: 'mids', type: 'circle', source: 'corners', filter: ['==', 'mid', true], paint: { 'circle-radius': 4, 'circle-color': '#fff', 'circle-stroke-color': '#0f5c5c', 'circle-stroke-width': 1.5, 'circle-opacity': 0.9 } })
+      m.addLayer({ id: 'corners', type: 'circle', source: 'corners', filter: ['==', 'mid', false], paint: { 'circle-radius': ['case', ['get', 'on'], 8, 6.5], 'circle-color': ['case', ['get', 'on'], '#f2a33a', '#fff'], 'circle-stroke-color': '#0f5c5c', 'circle-stroke-width': 2.5 } })
+      setReady(true)
+    })
+
+    const local = (e: MapMouseEvent | MapTouchEvent): Pt => toLocal(useStore.getState().anchor, e.lngLat.lng, e.lngLat.lat)
+    const hit = (e: MapMouseEvent | MapTouchEvent, layers: string[], r = 0) =>
+      m.getLayer(layers[0]) ? m.queryRenderedFeatures([[e.point.x - r, e.point.y - r], [e.point.x + r, e.point.y + r]], { layers }) : []
+
+    // Drawing: click adds a corner, clicking the first one (or a double click) closes the outline.
+    let lastClick = 0
+    m.on('click', (e) => {
+      const st = useStore.getState()
+      if (st.drawing) {
+        const now = performance.now(), twice = now - lastClick < 320
+        lastClick = now
+        if (st.drawing.length >= 3 && (twice || hit(e, ['draw-pts'], 8).some((f) => f.properties.first))) return st.finishDrawing()
+        if (twice) return
+        st.set({ drawing: [...st.drawing, local(e)] })
+        return
+      }
+      const side = hit(e, ['sides-hit'])[0]
+      st.set({ activeSide: side && !hit(e, ['corners', 'mids'], 4).length ? (side.properties.i as number) : null, ...(hit(e, ['corners', 'mids'], 6).length ? {} : { activeCorner: null }) })
+    })
+    m.on('mousemove', (e) => {
+      const st = useStore.getState()
+      if (st.drawing) {
+        m.getCanvas().style.cursor = 'crosshair'
+        drawLine(m, [...st.drawing, local(e)], st.drawing.length)
+        return
+      }
+      if (st.dragging) return
+      m.getCanvas().style.cursor = hit(e, ['corners', 'mids'], 6).length ? 'grab' : hit(e, ['sides-hit']).length ? 'pointer' : hit(e, ['plot']).length ? 'move' : ''
+    })
+
+    // Dragging: a corner, a midpoint (which becomes a new corner), or the whole plot.
+    const press = (e: MapMouseEvent | MapTouchEvent) => {
+      const st = useStore.getState()
+      if (st.drawing || ('originalEvent' in e && (e.originalEvent as MouseEvent).button === 2)) return
+      if ('points' in e && e.points.length > 1) return
+      const touch = 'points' in e
+      const corner = hit(e, ['corners'], touch ? 14 : 6)[0] ?? hit(e, ['mids'], touch ? 10 : 5)[0]
+      let move: ((p: Pt) => void) | null = null
+      if (corner) {
+        let i = corner.properties.i as number
+        if (corner.properties.mid) { st.splitSide(i, local(e)); i++ } else st.set({ activeCorner: i, activeSide: null })
+        move = (p) => useStore.getState().moveCorner(i, p)
+      } else if (hit(e, ['plot']).length && !hit(e, ['sides-hit']).length) {
+        const from = st.plot, at = local(e)
+        move = (p) => useStore.getState().shift(from, [p[0] - at[0], p[1] - at[1]])
+      }
+      if (!move) return
+      e.preventDefault()
+      const go = move, start = e.point
+      let moved = false
+      const drag = (x: MapMouseEvent | MapTouchEvent) => {
+        if (!moved && Math.hypot(x.point.x - start.x, x.point.y - start.y) < 3) return
+        if (!moved) { moved = true; useStore.getState().set({ dragging: true }) }
+        go(local(x))
+      }
+      const end = () => { m.off('mousemove', drag); m.off('touchmove', drag); window.removeEventListener('mouseup', end); window.removeEventListener('touchend', end); useStore.getState().set({ dragging: false }) }
+      if (touch) { m.on('touchmove', drag); window.addEventListener('touchend', end) } else { m.on('mousemove', drag); window.addEventListener('mouseup', end) }
+    }
+    m.on('mousedown', press)
+    m.on('touchstart', press)
+    m.on('contextmenu', (e) => {
+      const st = useStore.getState(), c = hit(e, ['corners'], 6)[0]
+      if (st.drawing) st.set({ drawing: st.drawing.slice(0, -1) })
+      else if (c) st.removeCorner(c.properties.i as number)
+    })
+    const key = (e: KeyboardEvent) => {
+      const st = useStore.getState()
+      if (e.target instanceof HTMLInputElement || e.target instanceof HTMLSelectElement) return
+      if (e.key === 'Escape') st.set({ drawing: null, activeSide: null, activeCorner: null })
+      if (e.key === 'Enter' && st.drawing) st.finishDrawing()
+      if ((e.key === 'Backspace' || e.key === 'Delete') && st.drawing) st.set({ drawing: st.drawing.slice(0, -1) })
+      else if ((e.key === 'Backspace' || e.key === 'Delete') && st.activeCorner !== null) st.removeCorner(st.activeCorner)
+    }
+    window.addEventListener('keydown', key)
+    const ro = new ResizeObserver(() => m.resize())
+    ro.observe(host.current!)
+    return () => { window.removeEventListener('keydown', key); ro.disconnect(); m.remove(); map.current = null }
+  }, [])
+
+  // Show the current plot.
+  useEffect(() => {
+    const m = map.current
+    if (!ready || !m) return
+    const ll = (p: Pt) => toLonLat(s.anchor, p)
+    const n = s.plot.length, show = n >= 3 && !s.drawing
+    const set = (id: string, features: F[]) => (m.getSource(id) as GeoJSONSource).setData({ type: 'FeatureCollection', features })
+    set('plot', show ? [{ type: 'Feature', properties: {}, geometry: { type: 'Polygon', coordinates: [[...s.plot, s.plot[0]].map(ll)] } }] : [])
+    set('sides', show ? s.plot.map((p, i): F => ({ type: 'Feature', properties: { i, c: SIDE[s.sides[i]?.kind ?? 'neighbour'], on: i === s.activeSide }, geometry: { type: 'LineString', coordinates: [ll(p), ll(s.plot[(i + 1) % n])] } })) : [])
+    set('corners', show ? s.plot.flatMap((p, i): F[] => {
+      const q = s.plot[(i + 1) % n]
+      return [
+        { type: 'Feature', properties: { i, mid: false, on: i === s.activeCorner }, geometry: { type: 'Point', coordinates: ll(p) } },
+        { type: 'Feature', properties: { i, mid: true, on: false }, geometry: { type: 'Point', coordinates: ll([(p[0] + q[0]) / 2, (p[1] + q[1]) / 2]) } },
+      ]
+    }) : [])
+    if (!s.drawing) (m.getSource('draw') as GeoJSONSource).setData(empty)
+    else drawLine(m, s.drawing, s.drawing.length)
+  }, [ready, s.anchor, s.plot, s.sides, s.activeSide, s.activeCorner, s.drawing])
+
+  useEffect(() => { if (ready && zones) (map.current!.getSource('zones') as GeoJSONSource).setData(zones) }, [ready, zones])
+
+  // Centre on the plot when a new one is loaded.
+  useEffect(() => {
+    const m = map.current, st = useStore.getState()
+    if (!ready || !m || st.plot.length < 3) return
+    const c = st.plot.map((p) => toLonLat(st.anchor, p)), x = c.map((p) => p[0]), y = c.map((p) => p[1])
+    m.fitBounds([[Math.min(...x), Math.min(...y)], [Math.max(...x), Math.max(...y)]], { padding: 70, maxZoom: 18, duration: 600 })
+  }, [ready, s.flight])
+
+  return (
+    <div className="map" ref={host} role="application" aria-label="Map for drawing the plot">
+      {failed && <p className="map-note">The background map did not load. You can still draw and edit the plot.</p>}
+    </div>
+  )
+}
+
+const drawLine = (m: MapGL, pts: Pt[], placed: number) => {
+  const o = useStore.getState().anchor, c = pts.map((p) => toLonLat(o, p))
+  ;(m.getSource('draw') as GeoJSONSource | undefined)?.setData({
+    type: 'FeatureCollection',
+    features: [
+      ...(c.length > 1 ? [{ type: 'Feature', properties: {}, geometry: { type: 'LineString', coordinates: placed > 1 && c.length > 2 ? [...c, c[0]] : c } } as F] : []),
+      ...c.slice(0, placed).map((q, i): F => ({ type: 'Feature', properties: { first: i === 0 }, geometry: { type: 'Point', coordinates: q } })),
+    ],
+  })
+}

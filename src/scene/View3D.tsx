@@ -1,0 +1,32 @@
+import { useEffect, useRef } from 'react'
+import { useStore } from '../app/store'
+import type { Tile } from '../data/tiles'
+import type { Slice } from '../rules/types'
+import { SiteScene } from './SiteScene'
+
+/** Lets tests and the console look at the scene. */
+export const sceneRef: { current: SiteScene | null } = { current: null }
+
+export const View3D = ({ slices, showEnvelope, onTiles }: { slices: Slice[]; showEnvelope: boolean; onTiles: (t: Tile[]) => void }) => {
+  const host = useRef<HTMLDivElement>(null)
+  const { anchor, plot, sides, activeSide, dragging, flight } = useStore()
+  const tallest = slices.at(-1)?.top ?? 30
+
+  useEffect(() => {
+    const s = new SiteScene(host.current!)
+    sceneRef.current = s
+    if (import.meta.env.DEV) Object.assign(window, { scene: s, store: useStore })
+    return () => { s.stop(); sceneRef.current = null }
+  }, [])
+  useEffect(() => { sceneRef.current?.setPlot(plot, sides, activeSide) }, [plot, sides, activeSide])
+  useEffect(() => { sceneRef.current?.setEnvelope(slices, showEnvelope) }, [slices, showEnvelope])
+  // Fetch the city once the plot has stopped moving.
+  useEffect(() => {
+    if (dragging || plot.length < 3) return
+    const t = setTimeout(() => sceneRef.current?.loadCity(anchor, onTiles), 60)
+    return () => clearTimeout(t)
+  }, [anchor, plot, dragging, onTiles])
+  useEffect(() => { if (plot.length >= 3) { sceneRef.current?.setSun(135, 50); sceneRef.current?.fly(tallest) } }, [flight])
+
+  return <div className="view3d" ref={host} role="img" aria-label="3D view of the plot, the allowed space and the buildings around it" />
+}

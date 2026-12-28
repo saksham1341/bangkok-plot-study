@@ -1,0 +1,70 @@
+/** Guess what lies beyond each side of a drawn plot, from the road and water shapes in the map tiles. */
+import { distToSegment, type Pt } from '../rules/geom'
+import type { Road, Side } from '../rules/types'
+import type { RoadName, Tile } from './tiles'
+
+export interface Suggestion { sides: Side[]; roads: Road[] }
+
+/** Turn a road from the map into a road with a legal width to confirm. */
+export const roadFromName = (id: string, n: RoadName | null, drawn: number): Road => {
+  const name = n ? n.en || n.th : 'Unnamed road'
+  if (n?.band) {
+    const upto = { 10: '11.99', 12: '15.99', 16: '29.99' }[n.band]
+    const stretch = n.from && n.to ? `, for ${n.from} to ${n.to}` : ''
+    return {
+      id, name, width: n.band, listed: true, greenStrip: n.green, strip: n.strip, basis: 'list',
+      note: `City plan list ${n.ref}: ${upto ? `${n.band} to ${upto} m` : '30 m or more'}${stretch}.${n.sure ? '' : ' Check that your stretch is included.'}`,
+    }
+  }
+  return { id, name, width: drawn >= 9 ? 12 : drawn >= 5 ? 8 : 6, listed: false, greenStrip: n?.green, strip: n?.strip ?? null, basis: 'guess', note: 'Not found in the city plan lists. The width is our guess.' }
+}
+
+const inRing = (p: Pt, r: Pt[]) => {
+  let c = false
+  for (let i = 0, j = r.length - 1; i < r.length; j = i++)
+    if (r[i][1] > p[1] !== r[j][1] > p[1] && p[0] < ((r[j][0] - r[i][0]) * (p[1] - r[i][1])) / (r[j][1] - r[i][1]) + r[i][0]) c = !c
+  return c
+}
+
+export const suggest = (plot: Pt[], tiles: Tile[]): Suggestion => {
+  const roads: Road[] = []
+  const seen = new Map<string, string>()
+  const sides = plot.map((a, i): Side => {
+    const b = plot[(i + 1) % plot.length]
+    const l = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1
+    const u: Pt = [(b[0] - a[0]) / l, (b[1] - a[1]) / l], out: Pt = [u[1], -u[0]]
+    const at = (t: number, d: number): Pt => [a[0] + u[0] * l * t + out[0] * d, a[1] + u[1] * l * t + out[1] * d]
+    // Water just outside the middle of the side?
+    for (const t of tiles) for (const w of t.water) if (inRing(at(0.5, 12), w.ring) || inRing(at(0.5, 4), w.ring)) return w.river ? { kind: 'river' } : { kind: 'canal', width: 10 }
+    let best: { score: number; name: RoadName | null; width: number } | null = null
+    for (const t of tiles) for (const r of t.roads) {
+      if (r.high) continue
+      const reach = Math.max(r.width, r.name?.band ?? 0) / 2 + 9
+      for (let k = 0; k + 1 < r.line.length; k++) {
+        const c = r.line[k], d = r.line[k + 1], m = Math.hypot(d[0] - c[0], d[1] - c[1])
+        if (m < 1) continue
+        if (Math.abs(((d[0] - c[0]) * u[0] + (d[1] - c[1]) * u[1]) / m) < 0.85) continue
+        // The road must run along the outside of the side, not behind the plot.
+        const near = [0.25, 0.5, 0.75].map((q) => ({ d: distToSegment(at(q, 0), c, d), o: distToSegment(at(q, 3), c, d) }))
+        const hit = near.filter((x) => x.d < reach && x.o < x.d)
+        if (hit.length === 0) continue
+        // Wider roads win over a lane at a similar distance.
+        const score = Math.min(...hit.map((x) => x.d)) - r.width
+        if (!best || score < best.score) best = { score, name: r.name, width: r.width }
+      }
+    }
+    if (best) {
+      const key = best.name ? best.name.th : `unnamed-${best.width}`
+      if (!seen.has(key)) {
+        const id = String.fromCharCode(65 + roads.length)
+        seen.set(key, id)
+        roads.push(roadFromName(id, best.name, best.width))
+      }
+      return { kind: 'road', road: seen.get(key)! }
+    }
+    for (const t of tiles) for (const c of t.canals) for (let k = 0; k + 1 < c.length; k++)
+      if (distToSegment(at(0.5, 0), c[k], c[k + 1]) < 12 && distToSegment(at(0.5, 3), c[k], c[k + 1]) < distToSegment(at(0.5, 0), c[k], c[k + 1])) return { kind: 'canal', width: 8 }
+    return { kind: 'neighbour' }
+  })
+  return { sides, roads }
+}
