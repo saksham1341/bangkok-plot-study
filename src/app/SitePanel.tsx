@@ -1,4 +1,5 @@
 import { useEffect, useRef } from 'react'
+import { STOREYS } from '../rules/law'
 import type { Side } from '../rules/types'
 import { m1 } from './format'
 import { useStore } from './store'
@@ -28,7 +29,13 @@ export const SitePanel = () => {
 
       <fieldset className="segmented">
         <legend>What to build</legend>
-        {USES.map(([k, label]) => <button key={k} aria-pressed={s.use === k} onClick={() => s.set({ use: k })}>{label}</button>)}
+        {USES.map(([k, label]) => <button key={k} aria-pressed={s.use === k} onClick={() => s.set({ use: k, storey: null })}>{label}</button>)}
+      </fieldset>
+
+      <fieldset className="segmented">
+        <legend>Where the law is unclear</legend>
+        <button aria-pressed={s.reading === 'strict'} onClick={() => s.set({ reading: 'strict' })}>Strict reading</button>
+        <button aria-pressed={s.reading === 'looser'} onClick={() => s.set({ reading: 'looser' })}>Looser reading</button>
       </fieldset>
 
       {s.roads.map((r) => (
@@ -69,6 +76,17 @@ export const SitePanel = () => {
           )
         })}
       </ul>
+
+      <details>
+        <summary>Floor heights and sizes</summary>
+        <label className="slider">Floor to floor
+          <input type="range" min={STOREYS[s.use].min} max={STOREYS[s.use].max} step={0.05} value={s.storey ?? STOREYS[s.use].tall.typical} onChange={(e) => s.set({ storey: e.target.valueAsNumber })} />
+          <output>{s.storey === null ? 'usual' : `${s.storey.toFixed(2)} m`}</output>
+        </label>
+        {s.storey !== null && <button onClick={() => s.set({ storey: null })}>Back to usual heights</button>}
+        {s.use === 'condo' && <label className="slider">Average home <input type="range" min={22} max={150} step={1} value={s.homeSize} onChange={(e) => s.set({ homeSize: e.target.valueAsNumber })} /><output>{s.homeSize} m²</output></label>}
+        {s.use === 'hotel' && <label className="slider">Building per room <input type="range" min={30} max={120} step={1} value={s.hotelAreaPerRoom} onChange={(e) => s.set({ hotelAreaPerRoom: e.target.valueAsNumber })} /><output>{s.hotelAreaPerRoom} m²</output></label>}
+      </details>
     </div>
   )
 }

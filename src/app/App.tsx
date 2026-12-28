@@ -1,25 +1,31 @@
-import type { FeatureCollection } from 'geojson'
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { loadStations, nearestStation, type Station } from '../data/stations'
 import { suggest } from '../data/suggest'
 import type { Tile } from '../data/tiles'
+import { loadZones, zoneFeatures, zoneStatus, type Zones } from '../data/zones'
 import { PlotMap } from '../map/PlotMap'
 import { study } from '../rules/envelope'
 import type { Brief, Site } from '../rules/types'
+import { sunAt } from '../scene/sun'
 import { View3D } from '../scene/View3D'
-import { EXAMPLES } from './examples'
+import { EXAMPLES, type Example } from './examples'
 import { Results } from './Results'
 import { SitePanel } from './SitePanel'
+import { SunPanel } from './SunPanel'
 import { useStore } from './store'
+import { useDesigns } from './useDesigns'
+
+const open = (e: Example) => useStore.getState().place(e.corners, { sides: e.sides, roads: e.roads, sidesByHand: true })
 
 export const App = () => {
   const s = useStore()
-  const [zones] = useState<FeatureCollection | null>(null)
+  const [zones, setZones] = useState<Zones | null>(null)
   const [stations, setStations] = useState<Station[]>([])
   const [envelope, setEnvelope] = useState(true)
+  const [building, setBuilding] = useState(true)
   const [tab, setTab] = useState<'map' | 'view' | 'numbers'>('view')
 
-  useEffect(() => { loadStations().then(setStations, () => setStations([])); useStore.getState().place(EXAMPLES[0].corners) }, [])
+  useEffect(() => { loadStations().then(setStations, () => setStations([])); loadZones().then(setZones, () => setZones(null)); open(EXAMPLES[0]) }, [])
   useEffect(() => { if (s.plot.length >= 3) s.set({ station: nearestStation(stations, s.anchor, s.plot) }) }, [stations, s.anchor, s.plot])
 
   // When the map tiles arrive, guess what each side faces, unless the user has said so.
@@ -32,26 +38,39 @@ export const App = () => {
   const brief: Brief = useMemo(() => ({ use: s.use, reading: s.reading, storey: s.storey, homeSize: s.homeSize, hotelAreaPerRoom: s.hotelAreaPerRoom }), [s.use, s.reading, s.storey, s.homeSize, s.hotelAreaPerRoom])
   const site: Site = useMemo(() => ({ plot: s.plot, sides: s.sides, roads: s.roads, station: s.station }), [s.plot, s.sides, s.roads, s.station])
   const result = useMemo(() => study(site, brief), [site, brief])
-  const slices = result.best?.slices ?? NONE
+  const zone = useMemo(() => (zones && s.plot.length >= 3 ? zoneStatus(zones, s.anchor, s.plot) : null), [zones, s.anchor, s.plot])
+  const drawnZones = useMemo(() => zones && zoneFeatures(zones), [zones])
+  const { proposals, fresh } = useDesigns(site, brief, !result.problem)
+
+  // Show the picked design, or the best other one if that shape does not fit here.
+  const picked = proposals.find((p) => p.shape === s.design && p.design) ?? proposals.filter((p) => p.design).sort((a, b) => b.design!.floorArea - a.design!.floorArea)[0] ?? null
+  const design = picked?.design ?? null
+  const slices = (design && result.classes.find((c) => c.id === design.cls && !c.blocked)?.slices) || result.best?.slices || NONE
+  const sun = useMemo(() => sunAt(s.day, s.hour), [s.day, s.hour])
 
   return (
     <div className="app" data-tab={tab}>
       <header>
         <h1>Plot study <span>Bangkok, zone พ.3</span></h1>
         <nav aria-label="Example sites">
-          {EXAMPLES.map((e) => <button key={e.id} title={e.about} onClick={() => s.place(e.corners)}>{e.name}</button>)}
+          <span>Try</span>
+          {EXAMPLES.map((e) => <button key={e.id} title={e.about} onClick={() => open(e)}>{e.name}</button>)}
         </nav>
       </header>
       <section className="left" aria-label="Site">
-        <PlotMap zones={zones} />
+        <PlotMap zones={drawnZones} />
         <SitePanel />
       </section>
       <main>
-        <View3D slices={slices} showEnvelope={envelope} onTiles={onTiles} />
-        <div className="view-tools"><label><input type="checkbox" checked={envelope} onChange={(e) => setEnvelope(e.target.checked)} /> Allowed space</label></div>
-        <p className="credits">Buildings: © OpenStreetMap contributors, Overture Maps, Microsoft, Google Open Buildings (heights approximate)</p>
+        <View3D viewHeight={result.best ? Math.max(25, (4 * result.best.maxFloorArea) / (0.32 * result.plotArea)) : 30} slices={slices} showEnvelope={envelope} design={building ? design : null} use={s.use} sun={sun} onTiles={onTiles} />
+        <div className="view-tools">
+          <label><input type="checkbox" checked={building} onChange={(e) => setBuilding(e.target.checked)} /> Building</label>
+          <label><input type="checkbox" checked={envelope} onChange={(e) => setEnvelope(e.target.checked)} /> Allowed space</label>
+        </div>
+        <SunPanel altitude={sun.altitude} />
+        <p className="credits">Buildings © OpenStreetMap contributors, Overture Maps, Microsoft, Google Open Buildings. Heights are approximate.</p>
       </main>
-      <section className="right" aria-label="Results"><Results study={result} site={site} brief={brief} /></section>
+      <section className="right" aria-label="Results"><Results study={result} brief={brief} zone={zone} proposals={proposals} picked={picked} fresh={fresh} station={s.station} /></section>
       <div className="tabs" role="tablist">
         {(['map', 'view', 'numbers'] as const).map((t) => <button key={t} role="tab" aria-selected={tab === t} onClick={() => setTab(t)}>{{ map: 'Plot', view: '3D', numbers: 'Results' }[t]}</button>)}
       </div>

@@ -78,3 +78,21 @@ export const PARKING = { areaPerSpace: 120, bayWithAisle: 32, officeAreaPerSpace
 /** A 2 m planted strip: the plan's clause points both to a list of 40 roads and to every listed road. */
 export const greenStrip = (road: Road, reading: Reading): number =>
   road.greenStrip || (reading === 'strict' && road.listed && road.width >= 10) ? PLAN.greenStrip : 0
+
+/** Design assumptions. These are ours, not the law's. */
+export const ASSUME = {
+  /** Share of a home floor that is inside the homes; the rest is corridors, lifts and stairs. */
+  efficiency: 0.75,
+  /** Share of the ground floor used for parking; the rest is the entrance, bins and plant rooms. */
+  groundParking: 0.6,
+  driveWidth: 6,
+  roofRoom: { size: 6, height: 3 },
+  /** Tallest a tower or slab may be, as a multiple of its narrow side. */
+  slender: 8,
+  /** Clear distance between two towers. */
+  towerGap: 14,
+  /** Deepest floor that still gets daylight, window to window. */
+  depth: { condo: 21, hotel: 19, office: 32 } as Record<Use, number>,
+  slab: { condo: 18, hotel: 17, office: 24 } as Record<Use, number>,
+  tower: { condo: { side: 34, plate: 850 }, hotel: { side: 32, plate: 800 }, office: { side: 42, plate: 1300 } } as Record<Use, { side: number; plate: number }>,
+}

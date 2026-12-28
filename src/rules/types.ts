@@ -1,4 +1,4 @@
-import type { Pt, Shape } from './geom'
+import type { Pt, Ring, Shape } from './geom'
 
 export type Use = 'condo' | 'office' | 'hotel'
 /** Where the law can be read two ways: strict (default) or looser. See DECISIONS.md, D4. */
@@ -90,3 +90,35 @@ export interface Study {
   classes: ClassResult[]
   best: ClassResult | null
 }
+
+export type DesignShape = 'tower' | 'slab' | 'stepped'
+export interface Floor { bottom: number; top: number; shape: Shape; area: number; use: 'lobby' | 'parking' | 'main' }
+/** A finished building. Everything the checker needs is in here as plain shapes. */
+export interface Design {
+  shape: DesignShape
+  cls: ClassId
+  floors: Floor[]
+  floorArea: number
+  /** Floor area of the homes, offices or hotel floors, without parking and lobby. */
+  mainArea: number
+  /** Ground to roof deck. */
+  height: number
+  footprint: Shape
+  footprintArea: number
+  openArea: number
+  roofRoom: { ring: Ring; bottom: number; top: number } | null
+  /** Clear 10 x 10 m on the roof. */
+  roofSquare: Ring | null
+  fireRoad: Shape
+  /** Way in from the road, straight to the building. */
+  drive: Ring | null
+  planting: Shape
+  parking: { needed: number; provided: number }
+  /** Homes or hotel rooms. 0 for offices. */
+  homes: number
+  /** Floor area as a share of the most the rules allow in this class. */
+  share: number
+}
+
+/** One line of the pass or fail list. */
+export interface Check { id: string; title: string; pass: boolean; have: string; need: string; note?: string }

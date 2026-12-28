@@ -128,11 +128,13 @@ for i, (sub, cls, name, common, _, rf, lf) in enumerate(seg):
         for a, b in flagged(lf, 'is_bridge'): put('l', shapely.ops.substring(g, a, b, normalized=True) if b - a > 1e-4 else g, None)
 log('roads done, listed segments', n_list, 'tiles', len(tiles))
 
+# River areas carry no name; the Chao Phraya is any water area its named centre line runs through.
+chao = shapely.union_all([shapely.from_wkb(bytes(g)) for (g,) in con.execute("select g from 'data/raw/water.parquet' where name like '%เจ้าพระยา%'").fetchall()]); shapely.prepare(chao)
 for name, cls, gb in con.execute("select name, class, g from 'data/raw/water.parquet' where class not in ('swimming_pool','wastewater','hot_spring','ditch','drain','sea','bay','ocean')").fetchall():
     g = shapely.from_wkb(bytes(gb))
     if not g.intersects(area): continue
     if g.geom_type in ('Polygon', 'MultiPolygon'):
-        g = shapely.simplify(shapely.make_valid(g), 5e-6); river = int('เจ้าพระยา' in (name or ''))
+        g = shapely.simplify(shapely.make_valid(g), 5e-6); river = int(cls == 'river' and g.intersects(chao))
         for p in getattr(g, 'geoms', [g]):
             if p.geom_type == 'Polygon' and p.area * 1.2e10 > 60: put('w', p, lambda t, f, r=river: [r, *f])
     elif g.geom_type == 'LineString' and cls in ('canal', 'river', 'stream', 'moat'): put('c', shapely.simplify(g, 5e-6), None)

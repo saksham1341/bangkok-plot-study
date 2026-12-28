@@ -5,7 +5,7 @@
  * from this line". `capsule` draws the area that is too close to a line, and
  * `subtract` cuts it out of the plot.
  */
-import { area as areaOf, difference, FillRule, intersect as clipIntersect, union as clipUnion, type Paths64 } from 'clipper2-ts'
+import { area as areaOf, difference, EndType, FillRule, inflatePaths, intersect as clipIntersect, JoinType, simplifyPaths, union as clipUnion, type Paths64 } from 'clipper2-ts'
 
 export type Pt = [number, number]
 export type Ring = Pt[]
@@ -39,6 +39,12 @@ export const subtract = (a: Shape, cuts: Shape): Shape =>
 export const intersect = (a: Shape, b: Shape): Shape =>
   a.length === 0 || b.length === 0 ? [] : tidy(clipIntersect(toUnits(a), toUnits(b), FillRule.NonZero))
 export const union = (a: Shape): Shape => (a.length === 0 ? [] : tidy(clipUnion(toUnits(a), FillRule.NonZero)))
+
+/** Move the outline inward by d metres (outward if d is negative), keeping corners sharp. */
+export const inset = (a: Shape, d: number): Shape => (a.length === 0 ? [] : tidy(inflatePaths(toUnits(a), -d * UNIT, JoinType.Miter, EndType.Polygon, 2.5)))
+
+/** Fewer corners: drop those that change the outline by under 2 cm. Pulled in first, so the result never sticks out. */
+export const plain = (a: Shape): Shape => (a.length === 0 || a.every((r) => r.length < 9) ? a : tidy(simplifyPaths(toUnits(inset(a, 0.021)), 0.02 * UNIT)))
 
 export const ccw = (r: Ring): Ring => (ringArea(r) < 0 ? [...r].reverse() : r)
 

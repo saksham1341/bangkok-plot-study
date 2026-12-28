@@ -4,11 +4,12 @@ import { OrbitControls } from 'three/addons/controls/OrbitControls.js'
 import type { LonLat } from '../data/project'
 import { loadTile, tilesAround, type Tile } from '../data/tiles'
 import { bounds, pointInShape, segmentsTouch, type Pt, type Shape } from '../rules/geom'
-import type { Side, Slice } from '../rules/types'
+import type { Design, Side, Slice, Use } from '../rules/types'
+import { drawDesign } from './building'
 import { band, buildingGeometry, envelopeGeometry, Tris } from './meshes'
 
 export const COLOURS = {
-  sky: 0xe9eef0, ground: 0xdfe4e1, road: 0xf4f5f3, high: 0xe9ebe9, rail: 0xc9d2d3, water: 0xb4d0d8, park: 0xc8d9bd, building: 0xffffff,
+  sky: 0xe9eef0, ground: 0xd9dfde, road: 0xf7f8f7, high: 0xe9ebe9, rail: 0xc9d2d3, water: 0xb4d0d8, park: 0xc8d9bd, building: 0xffffff,
   plot: 0x0f5c5c, plotFill: 0xf6efe0, envelope: 0xf2a33a, envelopeLine: 0xb86f10,
 }
 export const SIDE_COLOURS: Record<Side['kind'], number> = { neighbour: 0x5d6b69, road: 0xd1495b, canal: 0x2f7f9d, river: 0x2f7f9d }
@@ -21,7 +22,7 @@ export class SiteScene {
   readonly camera = new THREE.PerspectiveCamera(38, 1, 1, 6000)
   readonly renderer: THREE.WebGLRenderer
   readonly controls: OrbitControls
-  readonly sun = new THREE.DirectionalLight(0xfff4e2, 2.5)
+  readonly sun = new THREE.DirectionalLight(0xfffaf0, 2.3)
   /** Meshes for the proposed design; also what the download contains. */
   readonly design = new THREE.Group()
   private city = new THREE.Group()
@@ -42,8 +43,8 @@ export class SiteScene {
     water: new THREE.MeshLambertMaterial({ color: COLOURS.water, side: THREE.DoubleSide }),
     park: new THREE.MeshLambertMaterial({ color: COLOURS.park, side: THREE.DoubleSide }),
     plot: new THREE.MeshLambertMaterial({ color: COLOURS.plotFill, side: THREE.DoubleSide }),
-    envelope: new THREE.MeshLambertMaterial({ color: COLOURS.envelope, transparent: true, opacity: 0.2, depthWrite: false, side: THREE.DoubleSide, emissive: COLOURS.envelope, emissiveIntensity: 0.35 }),
-    envelopeLine: new THREE.LineBasicMaterial({ color: COLOURS.envelopeLine, transparent: true, opacity: 0.55 }),
+    envelope: new THREE.MeshLambertMaterial({ color: COLOURS.envelope, transparent: true, opacity: 0.13, depthWrite: false, side: THREE.DoubleSide, emissive: COLOURS.envelope, emissiveIntensity: 0.35 }),
+    envelopeLine: new THREE.LineBasicMaterial({ color: COLOURS.envelopeLine, transparent: true, opacity: 0.5 }),
   }
   /** Milliseconds spent on recent frames, for the speed check. */
   frames: number[] = []
@@ -58,7 +59,7 @@ export class SiteScene {
     this.scene.fog = new THREE.Fog(COLOURS.sky, 650, 1500)
     host.appendChild(this.renderer.domElement)
 
-    this.scene.add(new THREE.HemisphereLight(0xffffff, 0xb9c4c0, 1.55), this.sun, this.sun.target)
+    this.scene.add(new THREE.HemisphereLight(0xf4f8ff, 0xb9c4c4, 1.6), this.sun, this.sun.target)
     this.sun.castShadow = true
     this.sun.shadow.mapSize.set(2048, 2048)
     this.sun.shadow.bias = -0.0006
@@ -136,11 +137,11 @@ export class SiteScene {
   /** Move the camera so the plot and a building of this height fill the view. */
   fly(height: number, instant = false) {
     const [x0, y0, x1, y1] = bounds([this.plot.length ? this.plot : [[-30, -30], [30, 30]]])
-    const size = Math.max(x1 - x0, y1 - y0, 40), h = Math.min(height, 160)
-    const b = new THREE.Vector3((x0 + x1) / 2, h * 0.38, -(y0 + y1) / 2)
-    const d = Math.max(size * 1.25, h * 1.15) + 95
-    const narrow = Math.max(1, 1.25 / this.camera.aspect)
-    const to = b.clone().add(new THREE.Vector3(0.62, 0.52, 0.78).normalize().multiplyScalar(d * 1.25 * narrow))
+    const h = Math.min(height, 200), radius = Math.hypot(x1 - x0, y1 - y0, h) / 2 + 12
+    const b = new THREE.Vector3((x0 + x1) / 2, h * 0.42, -(y0 + y1) / 2)
+    // Far enough for a ball around the plot and building to fit the narrower way of the view.
+    const half = Math.atan(Math.tan((this.camera.fov * Math.PI) / 360) * Math.min(1, this.camera.aspect))
+    const to = b.clone().add(new THREE.Vector3(0.62, 0.46, 0.78).normalize().multiplyScalar((radius / Math.sin(half)) * 0.95))
     if (instant) { this.camera.position.copy(to); this.controls.target.copy(b); this.dirty = true } else this.flight = { t: 0, from: this.camera.position.clone(), to, a: this.controls.target.clone(), b }
   }
 
@@ -155,7 +156,7 @@ export class SiteScene {
       this.plotGroup.add(fill)
       plot.forEach((a, i) => {
         const b = plot[(i + 1) % plot.length], e = new Tris()
-        band(e, [a, b], i === active ? 1.8 : 0.9, 0.34)
+        band(e, [a, b], i === active ? 1.8 : 0.9, 0.6)
         this.plotGroup.add(new THREE.Mesh(e.geometry(), edgeMaterial(sides[i]?.kind ?? 'neighbour')))
       })
       this.hideCovered()
@@ -170,6 +171,12 @@ export class SiteScene {
       this.envelope.add(new THREE.Mesh(g.faces, this.mats.envelope), new THREE.LineSegments(g.lines, this.mats.envelopeLine))
     }
     this.redraw()
+  }
+
+  setDesign(d: Design | null, use: Use) {
+    clear(this.design)
+    if (d) drawDesign(this.design, d, use)
+    this.redraw(true)
   }
 
   /** Load the city around the plot. Safe to call often: it only fetches what is missing. */

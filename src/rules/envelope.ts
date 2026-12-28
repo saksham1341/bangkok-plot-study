@@ -168,7 +168,9 @@ export const study = (input: Site, brief: Brief): Study => {
   const ids: ClassId[] = ['low9', 'low', 'tall']
   if (lines.some((l) => l.road.strip) && lines.every((l) => stripOpen(l, 'strip', brief))) ids.unshift('strip')
   const classes = ids.map((id) => studyClass(site, lines, brief, id, plotArea))
-  const best = classes.filter((c) => !c.blocked).reduce<ClassResult | null>((b, c) => (!b || c.maxFloorArea > b.maxFloorArea + 0.5 ? c : b), null)
+  // On a tie, name the most ordinary building: under 23 m first.
+  const order: ClassId[] = ['low', 'tall', 'low9', 'strip']
+  const best = classes.filter((c) => !c.blocked).sort((a, b) => order.indexOf(a.id) - order.indexOf(b.id)).reduce<ClassResult | null>((b, c) => (!b || c.maxFloorArea > b.maxFloorArea + 0.5 ? c : b), null)
   return { plotArea, problem: null, classes, best }
 }
 

@@ -51,17 +51,19 @@ export const envelopeGeometry = (slices: Slice[]): { faces: BufferGeometry; line
   const t = new Tris()
   const lines: number[] = []
   // Floors with the same shape are drawn as one block.
-  let from = 0
+  let from = 0, drawn = -100
   slices.forEach((s, i) => {
     const next = slices[i + 1]
     if (next && Math.abs(next.area - s.area) < 0.05) return
     t.walls(s.shape, slices[from].bottom, s.top)
     t.flat(next ? subtract(s.shape, next.shape) : s.shape, s.top)
     for (const r of s.shape) {
-      ringLines(lines, r, s.top)
+      // A line at every step would be a blur on a tall shape, so keep them at least 12 m apart.
+      if (!next || s.top - drawn >= 12) ringLines(lines, r, s.top)
       if (from === 0) ringLines(lines, r, 0.15)
       if (from === 0 || !next) for (let k = 0; k < r.length; k++) if (isCorner(r, k)) lines.push(r[k][0], slices[from].bottom, -r[k][1], r[k][0], s.top, -r[k][1])
     }
+    if (s.top - drawn >= 12) drawn = s.top
     from = i + 1
   })
   return { faces: t.geometry(), lines: lineGeometry(lines) }

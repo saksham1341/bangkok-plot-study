@@ -7,10 +7,10 @@ export interface Suggestion { sides: Side[]; roads: Road[] }
 
 /** Turn a road from the map into a road with a legal width to confirm. */
 export const roadFromName = (id: string, n: RoadName | null, drawn: number): Road => {
-  const name = n ? n.en || n.th : 'Unnamed road'
+  const name = n ? n.en || n.th : 'Unnamed lane'
   if (n?.band) {
     const upto = { 10: '11.99', 12: '15.99', 16: '29.99' }[n.band]
-    const stretch = n.from && n.to ? `, for ${n.from} to ${n.to}` : ''
+    const stretch = n.from && n.to ? `, from ${n.from} to ${n.to}` : ''
     return {
       id, name, width: n.band, listed: true, greenStrip: n.green, strip: n.strip, basis: 'list',
       note: `City plan list ${n.ref}: ${upto ? `${n.band} to ${upto} m` : '30 m or more'}${stretch}.${n.sure ? '' : ' Check that your stretch is included.'}`,

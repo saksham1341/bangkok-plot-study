@@ -68,6 +68,18 @@ export const frontage = (s: Site, roadId: string): number => {
   return best
 }
 
+/** How far the plot stretches in the direction of a road, in metres. */
+export const extentAlong = (s: Site, roadId: string): number => {
+  let best = 0, u: Pt = [1, 0]
+  s.sides.forEach((x, i) => {
+    if (x.kind !== 'road' || x.road !== roadId) return
+    const v = sub(sideOf(s, i)[1], sideOf(s, i)[0]), l = len(v)
+    if (l > best) { best = l; u = [v[0] / l, v[1] / l] }
+  })
+  const t = s.plot.map((p) => p[0] * u[0] + p[1] * u[1])
+  return Math.max(...t) - Math.min(...t)
+}
+
 /** Distance from a road to the farthest corner of the plot. */
 export const plotDepthFrom = (s: Site, roadId: string): number =>
   Math.max(...s.plot.map((p) => Math.min(...s.plot.map((_, i) => {
@@ -84,6 +96,8 @@ export const touchingRoads = (s: Site): Road[] =>
  * as long as the building is at most 60 m long along the narrower road (corner), or the roads
  * are at most 60 m apart and the building at most 60 m wide (road on two sides).
  * Otherwise we measure to every road and the closest wins.
+ * The 60 m is about the building. We use the width of the whole plot in that direction, so any building on it
+ * qualifies. (Using the length of the road side alone let some long buildings slip through; the checker caught it.)
  */
 export const heightRoads = (s: Site): { ids: Set<string>; widerOnly: boolean; corner: boolean } => {
   const roads = touchingRoads(s)
@@ -94,13 +108,13 @@ export const heightRoads = (s: Site): { ids: Set<string>; widerOnly: boolean; co
   const is = (i: number, r: Road) => { const x = s.sides[(i + n) % n]; return x.kind === 'road' && x.road === r.id }
   const corner = s.plot.some((_, i) => (is(i, wide) && is(i + 1, narrow)) || (is(i, narrow) && is(i + 1, wide)))
   const only = { ids: new Set([wide.id]), widerOnly: true, corner }
-  if (corner) return frontage(s, narrow.id) <= 60 ? only : { ...all, corner }
+  if (corner) return extentAlong(s, narrow.id) <= 60 ? only : { ...all, corner }
   let gap = Infinity
   for (let i = 0; i < n; i++) for (let j = 0; j < n; j++) if (is(i, wide) && is(j, narrow)) {
     const [a, b] = sideOf(s, i), [c, d] = sideOf(s, j)
     gap = Math.min(gap, distToSegment(a, c, d), distToSegment(b, c, d), distToSegment(c, a, b), distToSegment(d, a, b))
   }
-  return gap <= 60 && frontage(s, wide.id) <= 60 ? only : all
+  return gap <= 60 && extentAlong(s, wide.id) <= 60 ? only : all
 }
 
 /** Plain-language reason the plot cannot be studied, or null. */

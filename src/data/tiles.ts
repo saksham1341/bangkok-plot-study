@@ -59,7 +59,8 @@ const parse = (buf: ArrayBuffer, x: number, y: number, o: LonLat): Tile => {
     return out
   }
   const names: RoadName[] = j.n.map((n: [string, string, number, number, string, number, string, string, string]) => {
-    const nice = (s: string) => { const [th, en] = s.split('|'); return en || th || '' }
+    // Without an English name the text came out of the PDF with vowels missing, so we don't show it.
+    const nice = (s: string) => { const [th, en] = s.split('|'); return en || (th === 'ถนนพระรามที่ 3' ? 'Rama III Road' : '') }
     return { th: n[0], en: n[1], band: n[2], sure: !!n[3], strip: (n[4] || null) as StripId | null, green: !!n[5], from: nice(n[6]), to: nice(n[7]), ref: n[8] }
   })
   let p = 4 + jl
