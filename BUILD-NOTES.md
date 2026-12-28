@@ -10,6 +10,7 @@ Facts only: what broke, what the AI got wrong, how it was found, what the tool c
 | Finished build | `pnpm exec vite build`, then `pnpm exec vite preview --port 5198` |
 | All rule tests (about 25 s) | `pnpm exec vitest run` |
 | Browser tests, with the finished build running | `node tests/browser.mjs`, `node tests/drag.mjs`, `node tests/break-it.mjs` (set `PART` to `plots`, `hands` or `phone`) |
+| Hosting trial, after a build (starts its own server) | `node tests/hosted.mjs` |
 
 ## Mistakes the AI made, and how they were found
 
@@ -38,6 +39,7 @@ Facts only: what broke, what the AI got wrong, how it was found, what the tool c
 - 15 tests damage a good design on purpose, or check the area maths, to show the checker notices.
 - Browser: 27 odd plots and bad links, bad road widths, 40 fast clicks, 12 fast site changes, phone, tablet and laptop sizes. No page errors.
 - Speed on this laptop (AMD built-in graphics, Edge without a window): 89 frames a second while dragging the plot, 90 while turning the view. Slowest frame while dragging a corner: 65 ms. First numbers about 2 s after opening, from this computer, not over the internet.
+- Hosting trial on this computer, copying how Cloudflare says it serves files, with a slowed connection: designs show after about 1.1 s at 40 Mbit and 2.3 s at 10 Mbit. The first visit loads about 1 MB, plus the background map. Not yet measured on the real site.
 
 ## Known limits
 

@@ -108,3 +108,12 @@ features. Picked from options, against the AI's suggestion (extras first, then h
 **Choice: three layers.** Hand-worked examples from the law; thousands of random odd plots; trying to
 break it in a real browser. The checklist is computed separately from the design code.
 Picked from options.
+
+## D13. Where it goes online (28 Dec)
+
+**Choice: Cloudflare.** Picked from options, no reason added yet.
+
+Other offered: GitHub Pages, which needs no new install, but on a free account the code would have to
+be public.
+
+Still open: the public name, and whether the look is right.
