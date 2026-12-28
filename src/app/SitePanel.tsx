@@ -6,7 +6,7 @@ import { useStore } from './store'
 
 const USES = [['condo', 'Condo'], ['office', 'Office'], ['hotel', 'Hotel']] as const
 
-export const SitePanel = () => {
+export const SitePanel = ({ onGuess }: { onGuess: () => void }) => {
   const s = useStore()
   const list = useRef<HTMLUListElement>(null)
   useEffect(() => { if (s.activeSide !== null) list.current?.children[s.activeSide]?.scrollIntoView({ block: 'nearest', behavior: 'smooth' }) }, [s.activeSide])
@@ -52,7 +52,7 @@ export const SitePanel = () => {
         </div>
       ))}
 
-      <h2>What each side faces</h2>
+      <div className="row"><h2>What each side faces</h2>{s.sidesByHand && s.plot.length > 2 && <button className="link" onClick={onGuess}>Read from map</button>}</div>
       <ul className="sides" ref={list}>
         {s.plot.map((p, i) => {
           const q = s.plot[(i + 1) % s.plot.length], side = s.sides[i] ?? { kind: 'neighbour' }

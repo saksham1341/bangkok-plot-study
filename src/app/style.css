@@ -62,7 +62,7 @@ input[type='range'] { width: 100%; accent-color: var(--teal); margin: 0; } input
 .designs { display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; } .designs[data-stale] .facts, .designs[data-stale] .cards { opacity: 0.6; }
 .cards { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
 .cards button { display: grid; justify-items: start; text-align: left; gap: 1px; padding: 9px 10px; border-radius: 8px; align-content: start; } .cards button[aria-checked='true'] { border-color: var(--teal); box-shadow: inset 0 0 0 1px var(--teal); background: var(--teal-weak); }
-.cards span { font-size: 13px; } .cards em { font-style: normal; font-size: 12px; font-weight: 500; margin-top: 4px; color: var(--green); } .cards em[data-pass='false'] { color: var(--red); }
+.cards span { font-size: 12.5px; white-space: nowrap; } .cards em { font-style: normal; font-size: 12px; font-weight: 500; margin-top: 4px; color: var(--green); } .cards em[data-pass='false'] { color: var(--red); }
 h3 { margin: 0; font-size: 13px; font-weight: 600; } h3 small { font-weight: 400; color: var(--soft); margin-left: 8px; }
 .checklist ul { margin-top: 8px; } .checklist li { border-top: 1px solid var(--line); }
 .checklist li > button { width: 100%; border: 0; background: none; border-radius: 0; padding: 7px 2px; display: grid; grid-template-columns: 18px minmax(0, 1fr) minmax(0, 0.9fr); gap: 6px; text-align: left; } .checklist li:hover { background: var(--bg); }
@@ -84,3 +84,6 @@ details { border-top: 1px solid var(--line); padding-top: 10px; } summary { curs
 .clause p { margin: 0; } .clause .effect { color: #b32d40; font-weight: 500; }
 .clause figure { margin: 0; padding-left: 12px; border-left: 2px solid var(--line); display: grid; gap: 5px; } .clause blockquote { margin: 0; font-family: 'IBM Plex Sans Thai', 'IBM Plex Sans', sans-serif; line-height: 1.7; }
 .clause figcaption a { color: var(--teal); }
+.actions { margin-left: auto; display: flex; gap: 6px; }
+.notice { position: fixed; left: 50%; bottom: 28px; transform: translateX(-50%); z-index: 20; background: var(--ink); color: #fff; padding: 10px 16px; border-radius: 8px; max-width: calc(100vw - 32px); }
+.row { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; } .link { border: 0; background: none; padding: 0; color: var(--teal); text-decoration: underline; }

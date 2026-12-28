@@ -62,7 +62,8 @@ export const useStore = create<State & Actions>()((set, get) => ({
     const n = corners.length
     const anchor = { lon: corners.reduce((t, c) => t + c[0], 0) / n, lat: corners.reduce((t, c) => t + c[1], 0) / n }
     let plot = corners.map((c) => toLocal(anchor, c[0], c[1]))
-    if (ringArea(plot) < 0) plot = plot.reverse()
+    // Given sides belong to the corners as given, so then keep the order. The rules turn it round themselves.
+    if (!more.sides && ringArea(plot) < 0) plot = plot.reverse()
     set((s) => ({ anchor, plot, sides: plot.map(() => N), roads: [], sidesByHand: false, drawing: null, dragging: false, activeSide: null, activeCorner: null, station: null, flight: s.flight + 1, ...more }))
   },
   startDrawing: () => set({ drawing: [], activeSide: null, activeCorner: null }),
@@ -81,7 +82,8 @@ export const useStore = create<State & Actions>()((set, get) => ({
     const sides = s.sides.filter((_, k) => k !== i)
     return { plot: s.plot.filter((_, k) => k !== i), sides, roads: usedRoads(s.roads, sides), activeCorner: null, activeSide: null }
   }),
-  shift: (from, d) => set({ plot: from.map((p) => [p[0] + d[0], p[1] + d[1]]) }),
+  // Moved well away: the old road labels no longer fit, so read them from the map again.
+  shift: (from, d) => set((s) => ({ plot: from.map((p) => [p[0] + d[0], p[1] + d[1]]), sidesByHand: s.sidesByHand && Math.hypot(d[0], d[1]) < 15 })),
   setSide: (i, side) => set((s) => {
     const sides = s.sides.map((x, k) => (k === i ? side : x))
     return { sides, roads: usedRoads(s.roads, sides), sidesByHand: true }
