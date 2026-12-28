@@ -27,6 +27,8 @@ export class SiteScene {
   readonly design = new THREE.Group()
   private city = new THREE.Group()
   private envelope = new THREE.Group()
+  private ghost = new THREE.Group()
+  private lit = new THREE.Group()
   private plotGroup = new THREE.Group()
   private tiles = new Map<string, Loaded>()
   private wanted = 0
@@ -45,6 +47,9 @@ export class SiteScene {
     plot: new THREE.MeshLambertMaterial({ color: COLOURS.plotFill, side: THREE.DoubleSide }),
     envelope: new THREE.MeshLambertMaterial({ color: COLOURS.envelope, transparent: true, opacity: 0.13, depthWrite: false, side: THREE.DoubleSide, emissive: COLOURS.envelope, emissiveIntensity: 0.35 }),
     envelopeLine: new THREE.LineBasicMaterial({ color: COLOURS.envelopeLine, transparent: true, opacity: 0.5 }),
+    ghost: new THREE.MeshBasicMaterial({ color: 0xd1495b, transparent: true, opacity: 0.1, depthWrite: false, side: THREE.DoubleSide }),
+    ghostLine: new THREE.LineBasicMaterial({ color: 0xd1495b, transparent: true, opacity: 0.75 }),
+    lit: new THREE.MeshBasicMaterial({ color: 0xf2a33a, transparent: true, opacity: 0.6, depthTest: false }),
   }
   /** Milliseconds spent on recent frames, for the speed check. */
   frames: number[] = []
@@ -69,7 +74,7 @@ export class SiteScene {
     const ground = new THREE.Mesh(new THREE.CircleGeometry(3000, 48).rotateX(-Math.PI / 2), new THREE.MeshLambertMaterial({ color: COLOURS.ground }))
     ground.receiveShadow = true
     ground.position.y = -0.05
-    this.scene.add(ground, this.city, this.plotGroup, this.envelope, this.design)
+    this.scene.add(ground, this.city, this.plotGroup, this.envelope, this.ghost, this.design, this.lit)
 
     this.controls = new OrbitControls(this.camera, this.renderer.domElement)
     this.controls.enableDamping = true
@@ -173,8 +178,26 @@ export class SiteScene {
     this.redraw()
   }
 
+  /** The space as it would be without one rule, drawn in red around the real one. */
+  setGhost(slices: Slice[]) {
+    clear(this.ghost)
+    if (slices.length) {
+      const g = envelopeGeometry(slices)
+      this.ghost.add(new THREE.Mesh(g.faces, this.mats.ghost), new THREE.LineSegments(g.lines, this.mats.ghostLine))
+    }
+    this.redraw()
+  }
+
+  /** Light up the parts of the design a rule is about. */
+  light(names: string[]) {
+    this.lit.clear()
+    this.design.children.forEach((o) => { if (o instanceof THREE.Mesh && !(o instanceof THREE.InstancedMesh) && names.includes(o.name)) this.lit.add(new THREE.Mesh(o.geometry, this.mats.lit)) })
+    this.redraw()
+  }
+
   setDesign(d: Design | null, use: Use) {
     clear(this.design)
+    this.lit.clear()
     if (d) drawDesign(this.design, d, use)
     this.redraw(true)
   }

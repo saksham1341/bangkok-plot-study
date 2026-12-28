@@ -15,6 +15,8 @@ const MAX_HEIGHT = 500
 /** Distance to keep from side i for a part of the building whose top is at height z. */
 export const sideSetback = (site: Site, i: number, cls: ClassId, z: number, brief: Brief): number => {
   const side = site.sides[i]
+  const off = brief.without
+  if (off && (side.kind === 'road' ? off === 'road-setback' : side.kind === 'neighbour' ? off === 'neighbour' : off === 'water')) return 0
   const tall = cls === 'tall' ? TALL.edge : 0
   if (side.kind === 'road') {
     const road = roadOf(site, i)!
@@ -44,10 +46,10 @@ export const keepsAt = (site: Site, lines: RoadLine[], cls: ClassId, z: number, 
   })
   const measured = heightRoads(site).ids
   for (const l of lines) {
-    if (!stripOpen(l, cls, brief)) out.push({ a: l.a, b: l.b, d: STRIPS[l.road.strip!].depth })
+    if (!stripOpen(l, cls, brief) && brief.without !== 'strip') out.push({ a: l.a, b: l.b, d: STRIPS[l.road.strip!].depth })
     // Height rule (MR55 cl. 44): height is at most twice the distance to the far side of the road.
     // Turned round: a part at height z must stay z / 2 away from that far side.
-    if (measured.has(l.road.id)) out.push({ a: l.farA, b: l.farB, d: z / 2 > l.road.width ? z / 2 : 0 })
+    if (measured.has(l.road.id)) out.push({ a: l.farA, b: l.farB, d: z / 2 > l.road.width && brief.without !== 'height' ? z / 2 : 0 })
   }
   return out
 }
@@ -80,7 +82,7 @@ export const hasListedRoad = (site: Site, width: 16 | 30): boolean =>
 
 /** Ceiling on total floor area from the plan's size rules for each use. */
 const useCap = (site: Site, brief: Brief): Cap | null => {
-  if (nearStation(site, brief) || hasListedRoad(site, 30)) return null
+  if (brief.without === 'use-size' || nearStation(site, brief) || hasListedRoad(site, 30)) return null
   const mid = hasListedRoad(site, 16)
   if (brief.use === 'hotel') {
     if (mid) return null
@@ -133,7 +135,7 @@ const studyClass = (site: Site, lines: RoadLine[], brief: Brief, id: ClassId, pl
   res.tallest = bottom
   if (!res.slices.length) { res.blocked = 'The setbacks leave no room on this plot'; return res }
 
-  const caps: Cap[] = [{ id: 'far', value: PLAN.far * plotArea, why: 'Floor area may be at most 7 times the plot' }]
+  const caps: Cap[] = brief.without === 'far' ? [] : [{ id: 'far', value: PLAN.far * plotArea, why: 'Floor area may be at most 7 times the plot' }]
   const use = useCap(site, brief)
   if (use) caps.push(use)
   if (id === 'tall') {
@@ -145,11 +147,12 @@ const studyClass = (site: Site, lines: RoadLine[], brief: Brief, id: ClassId, pl
   // Open space and floor area pull against each other: more ground covered means more floor area,
   // but also less open ground, and the open ground must be 4.5% of the floor area. Find the balance.
   const legal = Math.min(...caps.map((c) => c.value))
-  const mostGround = plotArea * (1 - openShare(brief.use, brief.reading))
+  const free = brief.without === 'open'
+  const mostGround = free ? plotArea : plotArea * (1 - openShare(brief.use, brief.reading))
   const fits = (g: number) => res.slices.reduce((t, s) => t + Math.min(s.area, g), 0)
   const allowed = (g: number) => (plotArea - g) / PLAN.openSpaceOfFloorArea
   let lo = 0, hi = Math.min(mostGround, res.slices[0].area)
-  if (fits(hi) > allowed(hi)) for (let i = 0; i < 50; i++) { const m = (lo + hi) / 2; if (fits(m) <= allowed(m)) lo = m; else hi = m }
+  if (!free && fits(hi) > allowed(hi)) for (let i = 0; i < 50; i++) { const m = (lo + hi) / 2; if (fits(m) <= allowed(m)) lo = m; else hi = m }
   const space = fits(hi)
   caps.push({ id: 'space', value: space, why: id === 'tall' ? 'What fits inside the setbacks and the height rule' : id === 'low' ? 'What fits under 23 m, inside the setbacks and open space rule' : 'What fits inside the setbacks and the height limit' })
   res.caps = caps.sort((a, b) => a.value - b.value)

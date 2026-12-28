@@ -25,11 +25,12 @@ export interface State {
   storey: number | null
   homeSize: number
   hotelAreaPerRoom: number
-  design: DesignShape
+  /** The design the user picked, or null for the largest. */
+  design: DesignShape | null
   /** Sun: day of the year and hour on the clock. */
   day: number
   hour: number
-  /** Rule the pointer is on, to light it up in 3D. */
+  /** The check that is open in the list; the 3D view shows what it does. */
   rule: string | null
   /** Changes when the camera should fly to the plot. */
   flight: number
@@ -55,7 +56,7 @@ const usedRoads = (roads: Road[], sides: Side[]) => roads.filter((r) => sides.so
 
 export const useStore = create<State & Actions>()((set, get) => ({
   anchor: { lon: 100.536, lat: 13.7084 }, plot: [], sides: [], roads: [], sidesByHand: false, drawing: null, dragging: false, activeSide: null, activeCorner: null,
-  station: null, use: 'condo', reading: 'strict', storey: null, homeSize: 35, hotelAreaPerRoom: 50, design: 'tower', day: 355, hour: 10, rule: null, flight: 0,
+  station: null, use: 'condo', reading: 'strict', storey: null, homeSize: 35, hotelAreaPerRoom: 50, design: null, day: 355, hour: 10, rule: null, flight: 0,
   set: (s) => set(s),
   place: (corners, more = {}) => {
     const n = corners.length

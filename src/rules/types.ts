@@ -15,10 +15,10 @@ export interface Road {
   listed: boolean
   /** One of the 40 roads where the plan asks for a 2 m planted strip. */
   greenStrip?: boolean
-  /** A road with a special 15 m strip ordinance. */
   // Where the width came from: the plan's list, our guess, or typed by the user.
   basis?: 'list' | 'guess' | 'you'
   note?: string
+  /** A road with a special 15 m strip ordinance. */
   strip?: StripId | null
 }
 
@@ -46,6 +46,8 @@ export interface Brief {
   /** Hotel: total floor area per room. Condo: average home size, inside the walls. */
   hotelAreaPerRoom: number
   homeSize: number
+  /** Only for the "without this rule" view: one rule to leave out. Never set for real results. */
+  without?: string
 }
 
 /**

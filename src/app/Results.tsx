@@ -1,7 +1,7 @@
 import { zoneText, type ZoneStatus } from '../data/zones'
 import { ASSUME, PARKING, STOREYS } from '../rules/law'
-import type { Brief, ClassId, Design, DesignShape, Study } from '../rules/types'
-import { Checklist } from './Checklist'
+import type { Brief, ClassId, Design, DesignShape, Site, Study } from '../rules/types'
+import { Checklist, type Without } from './Checklist'
 import { int, m1, m2, rai } from './format'
 import { useStore } from './store'
 import type { Proposal } from './worker'
@@ -9,8 +9,8 @@ import type { Proposal } from './worker'
 const CLASS: Record<ClassId, string> = { strip: 'Small, in the road strip', low9: 'Up to 9 m tall', low: 'Under 23 m and 10,000 m²', tall: '23 m or taller' }
 const nameOf = (shape: DesignShape, d: Design | null) => ({ tower: d && d.height < 23 ? 'Compact' : 'Tower', slab: 'Slab', stepped: 'Stepped' })[shape]
 
-interface Props { study: Study; brief: Brief; zone: ZoneStatus | null; proposals: Proposal[]; picked: Proposal | null; fresh: boolean; station: { name: string; near: number; far: number; platform: boolean } | null }
-export const Results = ({ study, brief, zone, proposals, picked, fresh, station }: Props) => {
+interface Props { study: Study; brief: Brief; zone: ZoneStatus | null; proposals: Proposal[]; picked: Proposal | null; fresh: boolean; site: Site; without: Without | null; station: { name: string; near: number; far: number; platform: boolean } | null }
+export const Results = ({ study, brief, zone, proposals, picked, fresh, site, without, station }: Props) => {
   const set = useStore((s) => s.set)
   const b = study.best, d = picked?.design ?? null
   const z = zone && zoneText(zone)
@@ -57,7 +57,7 @@ export const Results = ({ study, brief, zone, proposals, picked, fresh, station 
                 <div><dt>Ground covered</dt><dd>{Math.round((100 * d.footprintArea) / study.plotArea)}%<small>{m2(d.openArea)} left open</small></dd></div>
               </dl>
               {d.share < 0.97 && <p className="note">Uses {Math.round(d.share * 100)}% of the most the rules allow. {d.shape === 'stepped' ? 'The rest is lost to courts for daylight, planting and the fire road.' : 'This shape can’t fill every corner of the allowed space.'}</p>}
-              <Checklist checks={picked!.checks} good={good} reading={brief.reading} />
+              <Checklist checks={picked!.checks} good={good} site={site} brief={brief} tall={d.cls === 'tall'} without={without} />
             </>
           )}
         </section>

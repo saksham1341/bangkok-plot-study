@@ -4,6 +4,7 @@ import { suggest } from '../data/suggest'
 import type { Tile } from '../data/tiles'
 import { loadZones, zoneFeatures, zoneStatus, type Zones } from '../data/zones'
 import { PlotMap } from '../map/PlotMap'
+import { SHAPING } from '../rules/clauses'
 import { study } from '../rules/envelope'
 import type { Brief, Site } from '../rules/types'
 import { sunAt } from '../scene/sun'
@@ -46,6 +47,12 @@ export const App = () => {
   const picked = proposals.find((p) => p.shape === s.design && p.design) ?? proposals.filter((p) => p.design).sort((a, b) => b.design!.floorArea - a.design!.floorArea)[0] ?? null
   const design = picked?.design ?? null
   const slices = (design && result.classes.find((c) => c.id === design.cls && !c.blocked)?.slices) || result.best?.slices || NONE
+  const without = useMemo(() => {
+    const shown = design && result.classes.find((c) => c.id === design.cls)
+    if (!shown || !s.rule || !(SHAPING as readonly string[]).includes(s.rule)) return null
+    const c = study(site, { ...brief, without: s.rule }).classes.find((q) => q.id === shown.id)
+    return c && !c.blocked ? { slices: c.slices, floorArea: c.maxFloorArea, tallest: c.tallest, now: shown } : null
+  }, [site, brief, result, design, s.rule])
   const sun = useMemo(() => sunAt(s.day, s.hour), [s.day, s.hour])
 
   return (
@@ -62,7 +69,7 @@ export const App = () => {
         <SitePanel />
       </section>
       <main>
-        <View3D viewHeight={result.best ? Math.max(25, (4 * result.best.maxFloorArea) / (0.32 * result.plotArea)) : 30} slices={slices} showEnvelope={envelope} design={building ? design : null} use={s.use} sun={sun} onTiles={onTiles} />
+        <View3D viewHeight={result.best ? Math.max(25, (4 * result.best.maxFloorArea) / (0.32 * result.plotArea)) : 30} slices={slices} showEnvelope={envelope} ghost={without && s.rule !== 'far' && s.rule !== 'use-size' && s.rule !== 'open' ? without.slices : NONE} design={building ? design : null} use={s.use} sun={sun} onTiles={onTiles} />
         <div className="view-tools">
           <label><input type="checkbox" checked={building} onChange={(e) => setBuilding(e.target.checked)} /> Building</label>
           <label><input type="checkbox" checked={envelope} onChange={(e) => setEnvelope(e.target.checked)} /> Allowed space</label>
@@ -70,7 +77,7 @@ export const App = () => {
         <SunPanel altitude={sun.altitude} />
         <p className="credits">Buildings © OpenStreetMap contributors, Overture Maps, Microsoft, Google Open Buildings. Heights are approximate.</p>
       </main>
-      <section className="right" aria-label="Results"><Results study={result} brief={brief} zone={zone} proposals={proposals} picked={picked} fresh={fresh} station={s.station} /></section>
+      <section className="right" aria-label="Results"><Results study={result} brief={brief} zone={zone} proposals={proposals} picked={picked} fresh={fresh} site={site} without={without} station={s.station} /></section>
       <div className="tabs" role="tablist">
         {(['map', 'view', 'numbers'] as const).map((t) => <button key={t} role="tab" aria-selected={tab === t} onClick={() => setTab(t)}>{{ map: 'Plot', view: '3D', numbers: 'Results' }[t]}</button>)}
       </div>
