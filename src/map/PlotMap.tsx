@@ -42,7 +42,7 @@ export const PlotMap = ({ zones }: { zones: FeatureCollection | null }) => {
       m.addLayer({ id: 'draw', type: 'line', source: 'draw', filter: ['==', '$type', 'LineString'], paint: { 'line-color': '#0f5c5c', 'line-width': 2.5, 'line-dasharray': [2, 1.4] } })
       m.addLayer({ id: 'draw-pts', type: 'circle', source: 'draw', filter: ['==', '$type', 'Point'], paint: { 'circle-radius': ['case', ['get', 'first'], 8, 5], 'circle-color': '#fff', 'circle-stroke-color': '#0f5c5c', 'circle-stroke-width': 2.5 } })
       m.addLayer({ id: 'mids', type: 'circle', source: 'corners', filter: ['==', 'mid', true], paint: { 'circle-radius': 4, 'circle-color': '#fff', 'circle-stroke-color': '#0f5c5c', 'circle-stroke-width': 1.5, 'circle-opacity': 0.9 } })
-      m.addLayer({ id: 'corners', type: 'circle', source: 'corners', filter: ['==', 'mid', false], paint: { 'circle-radius': ['case', ['get', 'on'], 8, 6.5], 'circle-color': ['case', ['get', 'on'], '#f2a33a', '#fff'], 'circle-stroke-color': '#0f5c5c', 'circle-stroke-width': 2.5 } })
+      m.addLayer({ id: 'corners', type: 'circle', source: 'corners', filter: ['==', 'mid', false], paint: { 'circle-radius': ['case', ['get', 'on'], 8, ['get', 'many'], 3, 6.5], 'circle-color': ['case', ['get', 'on'], '#f2a33a', '#fff'], 'circle-stroke-color': '#0f5c5c', 'circle-stroke-width': 2.5 } })
       setReady(true)
     })
 
@@ -137,8 +137,8 @@ export const PlotMap = ({ zones }: { zones: FeatureCollection | null }) => {
     set('corners', show ? s.plot.flatMap((p, i): F[] => {
       const q = s.plot[(i + 1) % n]
       return [
-        { type: 'Feature', properties: { i, mid: false, on: i === s.activeCorner }, geometry: { type: 'Point', coordinates: ll(p) } },
-        { type: 'Feature', properties: { i, mid: true, on: false }, geometry: { type: 'Point', coordinates: ll([(p[0] + q[0]) / 2, (p[1] + q[1]) / 2]) } },
+        { type: 'Feature', properties: { i, mid: false, on: i === s.activeCorner, many: n > 40 }, geometry: { type: 'Point', coordinates: ll(p) } },
+        ...(n > 40 ? [] : [{ type: 'Feature', properties: { i, mid: true, on: false }, geometry: { type: 'Point', coordinates: ll([(p[0] + q[0]) / 2, (p[1] + q[1]) / 2]) } } as F]),
       ]
     }) : [])
     if (!s.drawing) (m.getSource('draw') as GeoJSONSource).setData(empty)

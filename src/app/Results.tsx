@@ -9,18 +9,21 @@ import type { Proposal } from './worker'
 const CLASS: Record<ClassId, string> = { strip: 'Small, in the road strip', low9: 'Up to 9 m tall', low: 'Under 23 m and 10,000 m²', tall: '23 m or taller' }
 const nameOf = (shape: DesignShape, d: Design | null) => ({ tower: d && d.height < 23 ? 'Compact' : 'Tower', slab: 'Slab', stepped: 'Stepped' })[shape]
 
+/** An outline that crosses itself or has almost no area has no sensible zone either. */
+const badShape = (s: Study) => !!s.problem && !/road/.test(s.problem)
+
 interface Props { study: Study; brief: Brief; zone: ZoneStatus | null; proposals: Proposal[]; picked: Proposal | null; fresh: boolean; site: Site; without: Without | null; station: { name: string; near: number; far: number; platform: boolean } | null }
 export const Results = ({ study, brief, zone, proposals, picked, fresh, site, without, station }: Props) => {
   const set = useStore((s) => s.set)
   const b = study.best, d = picked?.design ?? null
-  const z = zone && zoneText(zone)
+  const z = zone && !badShape(study) && zoneText(zone)
   const good = picked?.checks.filter((c) => c.pass).length ?? 0
   return (
     <div className="results">
       {z && <p className="zone" data-tone={z.tone}>{z.text}</p>}
       <div className="lead">
-        <h2>Most the rules allow</h2>
-        {b ? <><p className="big">{int(b.maxFloorArea)} <small>m² of floor area</small></p><p className="why">{b.caps[0].why}.</p></> : <p className="problem">{study.problem ?? 'Nothing fits on this plot under these rules.'}</p>}
+        <h2>{zone?.where === 'out' ? 'What พ.3 rules would allow, if they applied' : 'Most the rules allow'}</h2>
+        {b ? <><p className="big">{int(b.maxFloorArea)} <small>m² of floor area</small></p><p className="why">{b.caps[0].why}.</p></> : <p className="problem">{study.problem ?? `Nothing fits here. ${study.classes.find((c) => c.id === 'low')?.blocked ?? 'The rules leave no room'}.`}</p>}
       </div>
       {b && (
         <dl className="facts">

@@ -87,3 +87,5 @@ details { border-top: 1px solid var(--line); padding-top: 10px; } summary { curs
 .actions { margin-left: auto; display: flex; gap: 6px; }
 .notice { position: fixed; left: 50%; bottom: 28px; transform: translateX(-50%); z-index: 20; background: var(--ink); color: #fff; padding: 10px 16px; border-radius: 8px; max-width: calc(100vw - 32px); }
 .row { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; } .link { border: 0; background: none; padding: 0; color: var(--teal); text-decoration: underline; }
+@media (max-width: 860px) { header nav { order: 3; flex: 1 1 100%; } .actions button { padding: 4px 10px; } .notice { bottom: 70px; } }
+@media (max-width: 420px) { h1 span { display: none; } }
