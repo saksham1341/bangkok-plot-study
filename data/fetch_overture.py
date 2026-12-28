@@ -24,7 +24,7 @@ print(theme, typ, len(items), 'files, matching', len(urls), flush=True)
 c = duckdb.connect(config={'extension_directory': os.path.abspath('data/raw/ext_' + typ)})
 c.execute("install httpfs; load httpfs; set s3_region='us-west-2'; set memory_limit='3GB'; set threads=6")
 cols = {
- 'building': "id, height, num_floors, class, names.primary as name, list_transform(sources, s -> s.dataset) as src, geometry::BLOB as g",
+ 'building': "id, height, num_floors, class, names.primary as name, list_transform(sources, lambda s: s.dataset) as src, geometry::BLOB as g",
  'segment': "id, subtype, class, names.primary as name, names.common as common, geometry::BLOB as g, road_surface, width_rules, road_flags, rail_flags",
  'water': "id, subtype, class, names.primary as name, geometry::BLOB as g",
  'land_use': "id, subtype, class, names.primary as name, geometry::BLOB as g",

@@ -1,0 +1,159 @@
+/**
+ * The allowed space, floor by floor.
+ *
+ * For each floor we start from the plot and cut away everything that is too close to a line:
+ * plot sides, roads, water, the special road strips, and the far side of the road (height rule).
+ * What is left is the flat shape that floor may fill. Stacked up, the shapes are the 3D envelope.
+ */
+import { capsule, intersect, parts, ringArea, segmentDistance, shapeArea, subtract, type Ring, type Shape } from './geom'
+import { canalSetback, floorStack, greenStrip, openShare, PLAN, riverSetback, ROAD_TEST, roadSetback, STRIPS, TALL } from './law'
+import { cleanSite, frontage, heightRoads, plotDepthFrom, plotProblem, roadLines, roadOf, sideOf, touchingRoads, type RoadLine } from './site'
+import type { Brief, Cap, ClassId, ClassResult, Site, Study } from './types'
+
+const MAX_HEIGHT = 500
+
+/** Distance to keep from side i for a part of the building whose top is at height z. */
+export const sideSetback = (site: Site, i: number, cls: ClassId, z: number, brief: Brief): number => {
+  const side = site.sides[i]
+  const tall = cls === 'tall' ? TALL.edge : 0
+  if (side.kind === 'road') {
+    const road = roadOf(site, i)!
+    return Math.max(tall, roadSetback(road.width), greenStrip(road, brief.reading))
+  }
+  if (side.kind === 'canal') return Math.max(tall, canalSetback(side.width))
+  if (side.kind === 'river') return Math.max(tall, riverSetback(z))
+  if (tall) return tall
+  // MR55 cl. 50: 2 m for a building up to 9 m tall, 3 m above that, for walls with windows.
+  // Strict: a taller building keeps 3 m on every floor. Looser (BMA44 cl. 54): its lower floors may use 2 m.
+  if (cls === 'low9') return 2
+  return brief.reading === 'looser' && z <= 9 ? 2 : 3
+}
+
+/** May this class put anything inside a road's special 15 m strip? */
+const stripOpen = (line: RoadLine, cls: ClassId, brief: Brief): boolean =>
+  !line.road.strip || (cls === 'strip' && STRIPS[line.road.strip].uses.includes(brief.use))
+
+/** Everything a floor with its top at height z must keep out of. */
+export const cutsAt = (site: Site, lines: RoadLine[], cls: ClassId, z: number, brief: Brief): Ring[] => {
+  const cuts: Ring[] = []
+  site.plot.forEach((_, i) => cuts.push(capsule(...sideOf(site, i), sideSetback(site, i, cls, z, brief))))
+  const measured = heightRoads(site).ids
+  for (const l of lines) {
+    if (!stripOpen(l, cls, brief)) cuts.push(capsule(l.a, l.b, STRIPS[l.road.strip!].depth))
+    // Height rule (MR55 cl. 44): height is at most twice the distance to the far side of the road.
+    // Turned round: a part at height z must stay z / 2 away from that far side.
+    if (measured.has(l.road.id) && z / 2 > l.road.width) cuts.push(capsule(l.farA, l.farB, z / 2))
+  }
+  return cuts
+}
+
+/**
+ * High-rise only: a strip 12 m wide must run from a qualifying road to the building (MR33 cl. 2).
+ * Keep only the parts of the allowed shape that such a strip can reach.
+ */
+export const reachableByFireEngine = (site: Site): Shape => {
+  const cuts: Ring[] = []
+  site.plot.forEach((_, i) => { if (site.sides[i].kind !== 'road') cuts.push(capsule(...sideOf(site, i), TALL.edge - 0.01)) })
+  const roads = new Set(touchingRoads(site).filter((r) => r.width >= TALL.roadWidth && frontage(site, r.id) >= TALL.frontage).map((r) => r.id))
+  return parts(subtract([site.plot], cuts)).filter((part) => part.some((r) => r.some((p, k) => {
+    const q = r[(k + 1) % r.length]
+    return site.plot.some((_, i) => { const x = site.sides[i]; return x.kind === 'road' && roads.has(x.road) && segmentDistance(p, q, ...sideOf(site, i)) < 0.02 })
+  }))).flat()
+}
+
+export const nearStation = (site: Site, brief: Brief): boolean =>
+  // Unclear whether the whole plot must be inside 500 m. Strict: yes. Looser: any part.
+  !!site.station && (brief.reading === 'strict' ? site.station.far : site.station.near) <= PLAN.stationWithin
+
+/** Does the plot pass the plan's test for a "16 m" or "30 m" road (cl. 36)? */
+export const hasListedRoad = (site: Site, width: 16 | 30): boolean =>
+  touchingRoads(site).some((r) => r.listed && r.width >= width && frontage(site, r.id) >= ROAD_TEST[width].frontage && plotDepthFrom(site, r.id) <= ROAD_TEST[width].within)
+
+/** Ceiling on total floor area from the plan's size rules for each use. */
+const useCap = (site: Site, brief: Brief): Cap | null => {
+  if (nearStation(site, brief) || hasListedRoad(site, 30)) return null
+  const mid = hasListedRoad(site, 16)
+  if (brief.use === 'hotel') {
+    if (mid) return null
+    return { id: 'hotel-rooms', value: PLAN.hotelFreeRooms * brief.hotelAreaPerRoom, why: `Hotels over 80 rooms need a listed road of 16 m or a station. 80 rooms at ${brief.hotelAreaPerRoom} m² each` }
+  }
+  const what = brief.use === 'condo' ? 'Condos' : 'Offices'
+  return mid
+    ? { id: 'size-30', value: PLAN.midSize, why: `${what} over 10,000 m² need a listed road of 30 m or a station within 500 m` }
+    : { id: 'size-16', value: PLAN.freeSize, why: `${what} over 5,000 m² need a listed road of 16 m or a station within 500 m` }
+}
+
+const studyClass = (site: Site, lines: RoadLine[], brief: Brief, id: ClassId, plotArea: number): ClassResult => {
+  const stack = floorStack(brief.use, id, brief.storey)
+  const strips = lines.flatMap((l) => (l.road.strip ? [STRIPS[l.road.strip]] : []))
+  const roofBelow = id === 'tall' ? MAX_HEIGHT : id === 'low9' ? 9.001 : id === 'strip' ? Math.min(...strips.map((s) => s.maxTop)) + 0.001 : TALL.height
+  const res: ClassResult = { id, blocked: null, stack, roofBelow, slices: [], caps: [], maxFloorArea: 0, maxFootprint: 0, openSpace: 0, volume: 0, tallest: 0 }
+
+  let ground: Shape = [site.plot]
+  const roads = touchingRoads(site)
+  if (id === 'tall') {
+    const ok = roads.filter((r) => r.width >= TALL.roadWidth && frontage(site, r.id) >= TALL.frontage)
+    if (!ok.length) {
+      res.blocked = roads.some((r) => r.width >= TALL.roadWidth)
+        ? 'A building of 23 m or more needs at least 12 m of plot along a road 10 m wide'
+        : 'A building of 23 m or more needs a road at least 10 m wide'
+      return res
+    }
+    ground = reachableByFireEngine(site)
+    if (!ground.length) { res.blocked = 'No 12 m wide way in for fire engines'; return res }
+  }
+
+  let bottom = 0
+  for (let k = 0; ; k++) {
+    const top = bottom + (k === 0 ? stack.ground : stack.typical)
+    if (top >= roofBelow) break
+    const cut = subtract([site.plot], cutsAt(site, lines, id, top, brief))
+    const shape = id === 'tall' ? intersect(cut, ground) : cut
+    const area = shapeArea(shape)
+    if (area < 1) break
+    res.slices.push({ bottom, top, shape, area })
+    res.volume += area * (top - bottom)
+    bottom = top
+  }
+  res.tallest = bottom
+  if (!res.slices.length) { res.blocked = 'The setbacks leave no room on this plot'; return res }
+
+  const caps: Cap[] = [{ id: 'far', value: PLAN.far * plotArea, why: 'Floor area may be at most 7 times the plot' }]
+  const use = useCap(site, brief)
+  if (use) caps.push(use)
+  if (id === 'tall') {
+    if (!roads.some((r) => r.width >= TALL.bigRoadWidth && frontage(site, r.id) >= TALL.frontage))
+      caps.push({ id: 'big-road', value: TALL.bigFloorArea, why: 'Over 30,000 m² needs a road at least 18 m wide' })
+  } else if (id === 'strip') caps.push({ id: 'strip', value: Math.min(...strips.map((s) => s.maxFloorArea)), why: 'Only small buildings may stand in the 15 m strip beside this road' })
+  else caps.push({ id: 'low-size', value: TALL.floorArea - 1, why: 'At 10,000 m² the stricter rules for extra-large buildings begin' })
+
+  // Open space and floor area pull against each other: more ground covered means more floor area,
+  // but also less open ground, and the open ground must be 4.5% of the floor area. Find the balance.
+  const legal = Math.min(...caps.map((c) => c.value))
+  const mostGround = plotArea * (1 - openShare(brief.use, brief.reading))
+  const fits = (g: number) => res.slices.reduce((t, s) => t + Math.min(s.area, g), 0)
+  const allowed = (g: number) => (plotArea - g) / PLAN.openSpaceOfFloorArea
+  let lo = 0, hi = Math.min(mostGround, res.slices[0].area)
+  if (fits(hi) > allowed(hi)) for (let i = 0; i < 50; i++) { const m = (lo + hi) / 2; if (fits(m) <= allowed(m)) lo = m; else hi = m }
+  const space = fits(hi)
+  caps.push({ id: 'space', value: space, why: id === 'tall' ? 'What fits inside the setbacks and the height rule' : id === 'low' ? 'What fits under 23 m, inside the setbacks and open space rule' : 'What fits inside the setbacks and the height limit' })
+  res.caps = caps.sort((a, b) => a.value - b.value)
+  res.maxFloorArea = Math.min(legal, space)
+  res.openSpace = Math.max(PLAN.openSpaceOfFloorArea * res.maxFloorArea, plotArea - mostGround)
+  res.maxFootprint = plotArea - res.openSpace
+  return res
+}
+
+export const study = (input: Site, brief: Brief): Study => {
+  const site = cleanSite(input)
+  const problem = plotProblem(site)
+  const plotArea = Math.abs(ringArea(site.plot))
+  if (problem) return { plotArea: Number.isFinite(plotArea) ? plotArea : 0, problem, classes: [], best: null }
+  const lines = roadLines(site)
+  const ids: ClassId[] = ['low9', 'low', 'tall']
+  if (lines.some((l) => l.road.strip) && lines.every((l) => stripOpen(l, 'strip', brief))) ids.unshift('strip')
+  const classes = ids.map((id) => studyClass(site, lines, brief, id, plotArea))
+  const best = classes.filter((c) => !c.blocked).reduce<ClassResult | null>((b, c) => (!b || c.maxFloorArea > b.maxFloorArea + 0.5 ? c : b), null)
+  return { plotArea, problem: null, classes, best }
+}
+
