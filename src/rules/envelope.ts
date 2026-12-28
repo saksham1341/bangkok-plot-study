@@ -5,7 +5,7 @@
  * plot sides, roads, water, the special road strips, and the far side of the road (height rule).
  * What is left is the flat shape that floor may fill. Stacked up, the shapes are the 3D envelope.
  */
-import { capsule, intersect, parts, ringArea, segmentDistance, shapeArea, subtract, type Ring, type Shape } from './geom'
+import { capsule, parts, ringArea, segmentDistance, shapeArea, subtract, type Pt, type Ring, type Shape } from './geom'
 import { canalSetback, floorStack, greenStrip, openShare, PLAN, riverSetback, ROAD_TEST, roadSetback, STRIPS, TALL } from './law'
 import { cleanSite, frontage, heightRoads, plotDepthFrom, plotProblem, roadLines, roadOf, sideOf, touchingRoads, type RoadLine } from './site'
 import type { Brief, Cap, ClassId, ClassResult, Site, Study } from './types'
@@ -33,19 +33,28 @@ export const sideSetback = (site: Site, i: number, cls: ClassId, z: number, brie
 const stripOpen = (line: RoadLine, cls: ClassId, brief: Brief): boolean =>
   !line.road.strip || (cls === 'strip' && STRIPS[line.road.strip].uses.includes(brief.use))
 
-/** Everything a floor with its top at height z must keep out of. */
-export const cutsAt = (site: Site, lines: RoadLine[], cls: ClassId, z: number, brief: Brief): Ring[] => {
-  const cuts: Ring[] = []
-  site.plot.forEach((_, i) => cuts.push(capsule(...sideOf(site, i), sideSetback(site, i, cls, z, brief))))
+/** "Stay d metres from the line a-b." Every rule about position becomes one of these. */
+export interface Keep { a: Pt; b: Pt; d: number }
+
+/** Everything a floor with its top at height z must stay away from. The list has the same order at every height. */
+export const keepsAt = (site: Site, lines: RoadLine[], cls: ClassId, z: number, brief: Brief): Keep[] => {
+  const out: Keep[] = site.plot.map((_, i) => {
+    const [a, b] = sideOf(site, i)
+    return { a, b, d: sideSetback(site, i, cls, z, brief) }
+  })
   const measured = heightRoads(site).ids
   for (const l of lines) {
-    if (!stripOpen(l, cls, brief)) cuts.push(capsule(l.a, l.b, STRIPS[l.road.strip!].depth))
+    if (!stripOpen(l, cls, brief)) out.push({ a: l.a, b: l.b, d: STRIPS[l.road.strip!].depth })
     // Height rule (MR55 cl. 44): height is at most twice the distance to the far side of the road.
     // Turned round: a part at height z must stay z / 2 away from that far side.
-    if (measured.has(l.road.id) && z / 2 > l.road.width) cuts.push(capsule(l.farA, l.farB, z / 2))
+    if (measured.has(l.road.id)) out.push({ a: l.farA, b: l.farB, d: z / 2 > l.road.width ? z / 2 : 0 })
   }
-  return cuts
+  return out
 }
+
+/** The flat shape a floor with its top at height z may fill. */
+export const allowedAt = (site: Site, lines: RoadLine[], cls: ClassId, z: number, brief: Brief): Shape =>
+  subtract([site.plot], keepsAt(site, lines, cls, z, brief).filter((k) => k.d > 0).map((k) => capsule(k.a, k.b, k.d)))
 
 /**
  * High-rise only: a strip 12 m wide must run from a qualifying road to the building (MR33 cl. 2).
@@ -103,12 +112,18 @@ const studyClass = (site: Site, lines: RoadLine[], brief: Brief, id: ClassId, pl
     if (!ground.length) { res.blocked = 'No 12 m wide way in for fire engines'; return res }
   }
 
+  // Distances only ever grow with height, so each floor starts from the shape below it
+  // and is cut again only where a distance has changed.
   let bottom = 0
+  let shape = ground
+  let done: number[] = []
   for (let k = 0; ; k++) {
     const top = bottom + (k === 0 ? stack.ground : stack.typical)
     if (top >= roofBelow) break
-    const cut = subtract([site.plot], cutsAt(site, lines, id, top, brief))
-    const shape = id === 'tall' ? intersect(cut, ground) : cut
+    const keeps = keepsAt(site, lines, id, top, brief)
+    const last = done
+    shape = subtract(shape, keeps.filter((x, i) => x.d > (last[i] ?? 0)).map((x) => capsule(x.a, x.b, x.d)))
+    done = keeps.map((x) => x.d)
     const area = shapeArea(shape)
     if (area < 1) break
     res.slices.push({ bottom, top, shape, area })

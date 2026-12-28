@@ -12,10 +12,13 @@ export type Ring = Pt[]
 /** One or more outlines. Outer rings run anticlockwise, holes run clockwise. */
 export type Shape = Ring[]
 
-/** The clipping library works in whole numbers, so we count in millimetres. */
-const MM = 1000
-const toMm = (s: Shape): Paths64 => s.map((r) => r.map(([x, y]) => ({ x: Math.round(x * MM), y: Math.round(y * MM) })))
-const toM = (p: Paths64): Shape => p.map((r) => r.map(({ x, y }) => [x / MM, y / MM] as Pt))
+/**
+ * The clipping library works in whole numbers, so we count in tenths of a millimetre.
+ * (Whole millimetres drifted by about 1 mm after cutting a tall tower's shape a hundred times.)
+ */
+const UNIT = 10000
+const toUnits = (s: Shape): Paths64 => s.map((r) => r.map(([x, y]) => ({ x: Math.round(x * UNIT), y: Math.round(y * UNIT) })))
+const toMetres = (p: Paths64): Shape => p.map((r) => r.map(({ x, y }) => [x / UNIT, y / UNIT] as Pt))
 
 export const ringArea = (r: Ring): number => {
   let s = 0
@@ -29,13 +32,13 @@ export const ringArea = (r: Ring): number => {
 export const shapeArea = (s: Shape): number => Math.abs(s.reduce((t, r) => t + ringArea(r), 0))
 
 /** Throw away specks under 0.01 m² that rounding can leave behind. */
-const tidy = (p: Paths64): Shape => toM(p.filter((r) => Math.abs(areaOf(r)) > 0.01 * MM * MM))
+const tidy = (p: Paths64): Shape => toMetres(p.filter((r) => Math.abs(areaOf(r)) > 0.01 * UNIT * UNIT))
 
 export const subtract = (a: Shape, cuts: Shape): Shape =>
-  a.length === 0 ? [] : cuts.length === 0 ? a : tidy(difference(toMm(a), toMm(cuts.map(ccw)), FillRule.NonZero))
+  a.length === 0 ? [] : cuts.length === 0 ? a : tidy(difference(toUnits(a), toUnits(cuts.map(ccw)), FillRule.NonZero))
 export const intersect = (a: Shape, b: Shape): Shape =>
-  a.length === 0 || b.length === 0 ? [] : tidy(clipIntersect(toMm(a), toMm(b), FillRule.NonZero))
-export const union = (a: Shape): Shape => (a.length === 0 ? [] : tidy(clipUnion(toMm(a), FillRule.NonZero)))
+  a.length === 0 || b.length === 0 ? [] : tidy(clipIntersect(toUnits(a), toUnits(b), FillRule.NonZero))
+export const union = (a: Shape): Shape => (a.length === 0 ? [] : tidy(clipUnion(toUnits(a), FillRule.NonZero)))
 
 export const ccw = (r: Ring): Ring => (ringArea(r) < 0 ? [...r].reverse() : r)
 
@@ -60,7 +63,7 @@ export const distToSegment = (p: Pt, a: Pt, b: Pt): number => {
  */
 export const capsule = (a: Pt, b: Pt, d: number): Ring => {
   const n = Math.min(64, Math.max(8, Math.ceil(11 * Math.sqrt(d))))
-  // 2 mm extra covers rounding to whole millimetres.
+  // 2 mm extra covers rounding.
   const r = (d + 0.002) / Math.cos(Math.PI / 2 / n)
   const t = Math.atan2(b[1] - a[1], b[0] - a[0])
   const out: Ring = []

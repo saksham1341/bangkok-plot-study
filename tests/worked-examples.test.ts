@@ -1,14 +1,14 @@
 /** Hand-worked answers from research/02-building-law.md section 8, research/01-zoning.md and PLAN.md. */
 import { describe, expect, it } from 'vitest'
-import { cutsAt, study } from '../src/rules/envelope'
-import { pointInShape, shapeArea, subtract, type Pt } from '../src/rules/geom'
+import { allowedAt, study } from '../src/rules/envelope'
+import { pointInShape, shapeArea, type Pt } from '../src/rules/geom'
 import { canalSetback, riverSetback, roadSetback } from '../src/rules/law'
 import { frontage, heightRoads, roadLines } from '../src/rules/site'
 import type { Brief, ClassId, Site } from '../src/rules/types'
 import { brief, plotOn, rect, road } from './helpers'
 
 const cls = (s: Site, id: ClassId, b: Partial<Brief> = {}) => study(s, brief(b)).classes.find((c) => c.id === id)!
-const at = (s: Site, id: ClassId, z: number, b: Partial<Brief> = {}) => subtract([s.plot], cutsAt(s, roadLines(s), id, z, brief(b)))
+const at = (s: Site, id: ClassId, z: number, b: Partial<Brief> = {}) => allowedAt(s, roadLines(s), id, z, brief(b))
 const plot = rect(40, 50)
 
 describe('road setback', () => {
