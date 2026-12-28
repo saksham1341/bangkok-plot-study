@@ -1,0 +1,12 @@
+node_modules/
+dist/
+.env*
+.dev.vars
+.wrangler/
+*.log
+# large source documents, kept locally
+sources/
+data/raw/
+*.tsbuildinfo
+.vite/
+__pycache__/

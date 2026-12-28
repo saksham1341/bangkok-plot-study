@@ -1,0 +1,110 @@
+# Decisions
+
+Each entry has the options, what we chose, and Saksham's reason. Reasons in quotation marks are
+Saksham's own words, unedited. "Picked from options" means Saksham chose it without adding a reason,
+so the reason still needs to come from them.
+
+All dates are Indian time. Clock: started 28 Dec 2026, 6:57 pm. Deadline: 30 Dec 2026, 6:57 pm.
+
+---
+
+## D1. Which Bangkok zone (28 Dec)
+
+**Choice: พ.3 (commercial).**
+
+| Option | For | Against |
+|---|---|---|
+| **พ.3** | 43 separate areas. Condo size depends on the road: up to 5,000 m² on any road, 10,000 m² on a 16 m road, full size on a 30 m road or within 500 m of a station. Floor area up to 7x the plot. | Smaller limits on narrow roads |
+| พ.5 | Looser rules per plot. Floor area up to 10x the plot. | 7 areas. The plan does not limit condos by road. Silicon Bricks' public example is here. |
+| ย.9, ย.10 | Condos allowed freely. 30 and 13 areas. | Residential zones. The plan does not limit condos by road. |
+
+**Saksham's reason:** "we'll choose the zone which supports more variety and freedom, increasing the
+possible client base of the project"
+
+That reason pointed two ways: พ.5 gives each plot more freedom, พ.3 reaches more plots. Asked which
+mattered more, Saksham picked "พ.3: more clients".
+
+Evidence: area counts come from the annex of the 2013 plan (pp. 102-196). They count areas, not land
+size. Rules read on pp. 43-46 and 48-50.
+
+## D2. Who it is for (28 Dec)
+
+**Choice: everyone, in layers.** Clean and standard at first, with depth for those who want it.
+
+Options offered: the developer; an architect or analyst.
+
+**Saksham's reason:** "we'll cater to all audience, though it can be layered so they can get into depth
+if they want to, otherwise clean and standard"
+
+## D3. Building types (28 Dec)
+
+**Choice: condo, office and hotel.** Picked from options.
+
+Others offered: condo and office; condo only.
+
+## D4. Where the law is unclear (28 Dec)
+
+**Choice: let the user switch.** Strict reading by default, with a switch to see the looser one.
+Picked from options.
+
+Others offered: strict only, labelled; generous only, labelled. Suggested by the AI: strict only.
+Cost accepted: more to build, test and explain.
+
+## D5. Where people can draw a plot (28 Dec)
+
+**Choice: as much of Bangkok as the data allows**, with example sites to start from.
+
+Options offered: central Bangkok plus 3 examples (AI's suggestion); the 3 example areas only; one area only.
+
+**Saksham's reason:** "maximal coverage, see if we can get more data"
+
+This goes further than any option offered. The legal rules still cover one zone, พ.3, so a plot
+elsewhere must be clearly marked as outside the zone the tool knows.
+
+## D6. How designs are made (28 Dec)
+
+**Choice: our own rules plus a search.** Code tries many sizes and positions for a few building shapes
+and keeps the best that pass every rule. Picked from options.
+
+Others offered: fixed templates; AI-generated shapes.
+
+## D7. Gemini in the public tool (28 Dec)
+
+**Choice: leave room for it, but show nothing until it exists.** No empty buttons or "coming soon".
+
+Options offered: later, only if time allows; plan for it now; none at all.
+
+**Saksham's reason:** "have place for it to put in later but no broken UI UX until it gets built if ever"
+
+The key is on a billed account. No billed call is made until Saksham sets a spending limit.
+
+## D8. Map and 3D layout (28 Dec)
+
+**Choice: a large 3D scene, with a flat map for drawing.** Picked from options.
+
+Other offered: one tilted 3D map. In a test on this laptop the separate scene took about 4 ms a frame
+and the combined map up to 16.6 ms. Smooth motion needs under 16.7 ms.
+
+## D9. Technology (28 Dec)
+
+**Choice: TypeScript, everything in the browser.** React for panels, Three.js for 3D, rules in plain
+TypeScript. Python only prepares map data beforehand. Picked from options.
+
+Others offered: Python server plus web page; Rust compiled for the browser.
+
+## D10. Extras after the core works (28 Dec)
+
+**Choice: homes and parking count, share link and download, sun and shadows.** Picked from options.
+
+Not picked: rough building cost.
+
+## D11. What to cut first if time runs short (28 Dec)
+
+**Choice: coverage first.** Shrink from all of Bangkok to the areas around the examples, and keep the
+features. Picked from options, against the AI's suggestion (extras first, then hotel).
+
+## D12. How we prove it is correct (28 Dec)
+
+**Choice: three layers.** Hand-worked examples from the law; thousands of random odd plots; trying to
+break it in a real browser. The checklist is computed separately from the design code.
+Picked from options.
