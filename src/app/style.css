@@ -32,7 +32,7 @@ main { overflow: hidden; }
 .credits { position: absolute; left: 12px; right: 12px; bottom: 5px; font-size: 10.5px; color: #46524f; text-align: center; pointer-events: none; text-shadow: 0 0 3px #fff, 0 0 3px #fff, 0 0 5px #fff; }
 .key { position: absolute; left: 14px; top: 64px; background: var(--paper); border-radius: 12px; padding: 11px 14px; box-shadow: var(--lift); font-size: 12px; display: grid; gap: 5px; } .key li { display: flex; align-items: center; gap: 4px; } .key i { width: 11px; height: 11px; border-radius: 3px; opacity: .8; } .key i:last-of-type { margin-right: 4px; }
 /* Only shows when loading takes long enough to notice. */
-.wait { position: absolute; z-index: 1; left: 50%; top: 46%; transform: translate(-50%, -50%); background: var(--paper); border-radius: 999px; box-shadow: var(--lift); padding: 9px 18px 9px 40px; font-size: 13px; white-space: nowrap; animation: show .3s .7s both; }
+.wait { position: absolute; pointer-events: none; z-index: 1; left: 50%; top: 46%; transform: translate(-50%, -50%); background: var(--paper); border-radius: 999px; box-shadow: var(--lift); padding: 9px 18px 9px 40px; font-size: 13px; white-space: nowrap; animation: show .3s .7s both; }
 .wait::before { content: ''; position: absolute; left: 15px; top: 50%; width: 15px; height: 15px; margin-top: -7.500px; border-radius: 50%; border: 2px solid #c9d8d5; border-top-color: var(--teal); animation: turn .8s linear infinite; }
 
 .bar-top { position: absolute; z-index: 4; left: 0; right: 0; top: 0; padding: 14px 14px 0; display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, auto) minmax(0, 1fr); align-items: start; gap: 12px; pointer-events: none; }

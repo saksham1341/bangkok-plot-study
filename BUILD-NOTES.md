@@ -56,6 +56,7 @@ Facts only: what broke, what the AI got wrong, how it was found, what the tool c
 | In the first place list, every place got the wrong district, because each district was compared with itself. | Checking known places |
 | Terminal 21 and other shopping centres were missing from the search. They were filtered out as shops. | A test with names people would type |
 | Trees were left out along the main roads, because those are stored as two 10 m halves and the limit was 11 m. | Screenshots |
+| A click in the middle of the map while "Loading the map" was showing did nothing, because the message itself was in the way. The first failure on the live site was blamed on Cloudflare's 522 errors. | The flow test failing 1 time in 3 on the live site, then tracing the click |
 | Haze hid the plot in far views on a phone, and evening light was almost black. | Screenshots |
 
 ## Tests, last run 29 Dec
@@ -73,6 +74,7 @@ Facts only: what broke, what the AI got wrong, how it was found, what the tool c
 - Browser, after the polish: places found by name and coordinates, a plot drawn there, undo and redo by button and keys, start over undone, on laptop and phone. With no 3D, no background map, no place list, no city tiles, no zone map or a broken link, the page says so or carries on, and stays usable.
 - Speed on this laptop (AMD built-in graphics, Edge without a window): turning the 3D view, typical frame 11 ms, worst 14 ms. Dragging a corner in 3D with the building updating, typical frame 4 ms, slowest 5% over 52 ms, worst 64 ms, with another heavy program open. Side by side under the same load, the version before the polish was about as fast.
 - Hosting trial on this computer, copying how Cloudflare says it serves files, with a slowed connection: a shared link shows its designs after about 0.6 s at 40 Mbit and 1 s at 10 Mbit. The first visit loads about 1.1 MB, plus the background map.
+- Clicks and searches made while the map is still loading are tested too, with the background map held back.
 - Live site, 29 Dec: the full flow, search and undo, the examples, corners dragged by mouse and finger, rough handling and failed loading all pass on it. 420 of 420 randomly picked files load. A copied link opens the same design on a laptop and a simulated phone, settled after about 2.3 s on this connection. In the first few minutes after the site was created some files answered with error 522. That stopped by itself.
 
 ## Known limits
