@@ -1,5 +1,6 @@
 import { zoneText, type ZoneStatus } from '../data/zones'
 import { ASSUME, PARKING, STOREYS } from '../rules/law'
+import { ZONES } from '../rules/zones'
 import type { Brief, ClassId, Site, Study } from '../rules/types'
 import { Checklist, type Without } from './Checklist'
 import { int, m1, m2, rai } from './format'
@@ -17,28 +18,30 @@ const Reason = ({ study }: { study: Study }) => {
   return (
     <div className="problem">
       <p>{study.problem ?? `Nothing fits here. ${study.classes.find((c) => c.id === 'low')?.blocked ?? 'The rules leave no room'}.`}</p>
-      <button onClick={() => go(shape || !study.problem ? 1 : 2)}>{shape || !study.problem ? 'Change the plot' : 'Set the road'}</button>
+      <button onClick={() => go(shape || !study.problem ? 1 : 2)}>{shape || !study.problem ? 'Change the plot' : 'Change the use or road'}</button>
     </div>
   )
 }
-const top = (zone: ZoneStatus | null) => (zone?.where === 'out' ? 'What พ.3 rules would allow, if they applied' : 'Most the rules allow')
+const TOP = 'Most the rules allow'
+const floors = (n: number) => `${n} ${n === 1 ? 'floor' : 'floors'}`
 
 /** The answer in one line, kept in view in the steps that do not lead with it. */
-export const Live = ({ study, zone }: { study: Study; zone: ZoneStatus | null }) => (
-  <p className="live">{study.best ? <><span>{top(zone)}</span><b>{int(study.best.maxFloorArea)} m²</b><small>{study.best.caps[0].why}.</small></> : <span className="stop">{study.problem ? (shapeProblem(study) ? 'Fix the outline to see what fits.' : study.problem) : 'Nothing fits here. Try a larger plot.'}</span>}</p>
+export const Live = ({ study }: { study: Study }) => (
+  <p className="live">{study.best ? <><span>{TOP}</span><b>{int(study.best.maxFloorArea)} m²</b><small>{study.best.caps[0].why}.</small></> : <span className="stop">{study.problem ? (shapeProblem(study) ? 'Fix the outline to see what fits.' : study.problem) : 'Nothing fits here. Try a larger plot.'}</span>}</p>
 )
 
 /** Step 3: the answer, then the designs that reach it. */
 export const Designs = ({ study, brief, zone, proposals, picked, fresh }: Props) => {
+  const parked = picked?.design?.floors.filter((f) => f.use === 'parking').length ?? 0
   const set = useStore((s) => s.set)
   const b = study.best, d = picked?.design ?? null
-  const z = zone && !shapeProblem(study) && zone.where !== 'in' && zoneText(zone)
+  const chosen = useStore((s) => s.zone), z = zone && !shapeProblem(study) ? zoneText(zone, chosen) : null
   return (
     <>
       <Title>What you can build</Title>
-      {z && <p className="zone" data-tone={z.tone}>{z.text}</p>}
+      {z && z.tone !== 'ok' && <p className="zone" data-tone={z.tone}>{z.text}</p>}
       <div className="lead">
-        {b ? <><h3>{top(zone)}</h3><p className="big">{int(b.maxFloorArea)} <small>m² of floor area</small></p><p className="why">{b.caps[0].why}.</p></> : <Reason study={study} />}
+        {b ? <><h3>{TOP}</h3><p className="big">{int(b.maxFloorArea)} <small>m² of floor area</small></p><p className="why">{b.caps[0].why}.</p></> : <Reason study={study} />}
       </div>
       {b && (
         <section className="designs">
@@ -49,7 +52,7 @@ export const Designs = ({ study, brief, zone, proposals, picked, fresh }: Props)
               return (
                 <button key={p.shape} role="radio" aria-checked={p === picked} disabled={!p.design} onClick={() => set({ design: p.shape })}>
                   <strong>{nameOf(p.shape, p.design)}</strong>
-                  {p.design ? <><span>{m2(p.design.floorArea)}</span><span>{p.design.floors.length} floors</span><span>{blocksOf(p.design) > 1 ? `${blocksOf(p.design)} blocks` : '1 block'}</span><em data-pass={pass}>{pass ? 'Passes' : 'Fails'}</em></> : <span>Does not fit</span>}
+                  {p.design ? <><span>{m2(p.design.floorArea)}</span><span>{floors(p.design.floors.length)}</span><span>{blocksOf(p.design) > 1 ? `${blocksOf(p.design)} blocks` : '1 block'}</span><em data-pass={pass}>{pass ? 'Passes' : 'Fails'}</em></> : <span>Does not fit</span>}
                 </button>
               )
             })}
@@ -58,7 +61,7 @@ export const Designs = ({ study, brief, zone, proposals, picked, fresh }: Props)
           {d && (
             <>
               <dl className="facts">
-                <div><dt>Height</dt><dd>{m1(d.height)}<small>{d.floors.length} floors, {d.floors.filter((f) => f.use === 'parking').length} of them parking</small></dd></div>
+                <div><dt>Height</dt><dd>{m1(d.height)}<small>{floors(d.floors.length)}{parked ? `, ${parked} of them parking` : ''}</small></dd></div>
                 {brief.use === 'condo' && <div><dt>Homes</dt><dd>{int(d.homes)}<small>of {brief.homeSize} m² on average</small></dd></div>}
                 {brief.use === 'hotel' && <div><dt>Rooms</dt><dd>{int(d.homes)}<small>{brief.hotelAreaPerRoom} m² of building each</small></dd></div>}
                 {brief.use === 'office' && <div><dt>Office floors</dt><dd>{m2(d.mainArea)}<small>before corridors and lifts</small></dd></div>}
@@ -76,8 +79,8 @@ export const Designs = ({ study, brief, zone, proposals, picked, fresh }: Props)
           <summary>What limits this plot</summary>
           <dl className="facts">
             <div><dt>Plot</dt><dd>{m2(study.plotArea)}<small>{rai(study.plotArea)}</small></dd></div>
-            <div><dt>Floor area ratio</dt><dd>{(b.maxFloorArea / study.plotArea).toFixed(2)}<small>of 7 allowed</small></dd></div>
-            <div><dt>Tallest point</dt><dd>{m1(b.tallest)}<small>{b.slices.length} floors</small></dd></div>
+            <div><dt>Floor area ratio</dt><dd>{(b.maxFloorArea / study.plotArea).toFixed(2)}<small>{ZONES[brief.zone].far === null ? 'no zone limit known' : `of ${ZONES[brief.zone].far} allowed in zone ${brief.zone}`}</small></dd></div>
+            <div><dt>Tallest point</dt><dd>{m1(b.tallest)}<small>{floors(b.slices.length)}</small></dd></div>
             <div><dt>Open space needed</dt><dd>{m2(b.openSpace)}<small>half of it planted</small></dd></div>
           </dl>
           <ol className="caps">{b.caps.map((c) => <li key={c.id}><b>{m2(c.value)}</b><span>{c.why}</span></li>)}</ol>
@@ -96,11 +99,11 @@ export const Rules = ({ study, brief, zone, picked, fresh, site, without, statio
   const set = useStore((s) => s.set)
   const b = study.best, d = picked?.design ?? null
   const good = picked?.checks.filter((c) => c.pass).length ?? 0
-  const z = zone && zone.where === 'out' && zoneText(zone)
+  const own = useStore((s) => s.zone), z = zone && !own ? zoneText(zone) : null
   return (
     <>
       <Title>Does it pass?</Title>
-      {z && <p className="zone" data-tone={z.tone}>{z.text}</p>}
+      {z?.tone === 'stop' && <p className="zone" data-tone={z.tone}>{z.text}</p>}
       {!b && <Reason study={study} />}
       {d && <Checklist name={nameOf(d.shape, d)} checks={picked!.checks} good={good} site={site} brief={brief} tall={d.cls === 'tall'} without={without} />}
       {b && fresh && !d && <p className="problem">None of our three shapes fits here, so there is no design to check.</p>}
@@ -119,7 +122,7 @@ export const Rules = ({ study, brief, zone, picked, fresh, site, without, statio
           <li>Existing buildings on the plot are treated as cleared.</li>
           <li>Separate blocks on the plot are judged together, as one building.</li>
           <li>Floor area bonuses exist in the city plan but are not added.</li>
-          <li>Zone areas were traced by us from the printed zoning map and can be off by up to 50 m.</li>
+          <li>Zones were traced by us from the printed zoning map and can be off by up to 50 m. A plot that touches two zones follows the one that covers more of it.</li>
           <li>Rules are from the 2013 Bangkok plan, in force today. A new plan is expected in 2027.</li>
         </ul>
       </details>

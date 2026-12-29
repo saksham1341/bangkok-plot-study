@@ -1,0 +1,842 @@
+{
+ "ย.1": {
+  "far": 1,
+  "open": 40,
+  "around": 2,
+  "height": 12,
+  "condo": "banned",
+  "office": [
+   [
+    100,
+    0,
+    false
+   ]
+  ],
+  "hotel": "banned"
+ },
+ "ย.2": {
+  "far": 1.5,
+  "open": 20,
+  "around": 2,
+  "height": 12,
+  "condo": [
+   [
+    1000,
+    16,
+    false
+   ]
+  ],
+  "office": [
+   [
+    100,
+    0,
+    false
+   ],
+   [
+    300,
+    16,
+    false
+   ]
+  ],
+  "hotel": [
+   [
+    50,
+    16,
+    false
+   ],
+   [
+    80,
+    30,
+    false
+   ]
+  ]
+ },
+ "ย.3": {
+  "far": 2.5,
+  "open": 12.5,
+  "around": 0,
+  "height": null,
+  "condo": [
+   [
+    1000,
+    0,
+    false
+   ],
+   [
+    10000,
+    30,
+    true
+   ]
+  ],
+  "office": [
+   [
+    300,
+    0,
+    false
+   ],
+   [
+    500,
+    16,
+    true
+   ]
+  ],
+  "hotel": [
+   [
+    50,
+    16,
+    true
+   ],
+   [
+    80,
+    30,
+    true
+   ]
+  ]
+ },
+ "ย.4": {
+  "far": 3,
+  "open": 10,
+  "around": 0,
+  "height": null,
+  "condo": [
+   [
+    2000,
+    0,
+    false
+   ],
+   [
+    10000,
+    10,
+    true
+   ]
+  ],
+  "office": [
+   [
+    300,
+    0,
+    false
+   ],
+   [
+    500,
+    12,
+    true
+   ],
+   [
+    1000,
+    16,
+    true
+   ]
+  ],
+  "hotel": [
+   [
+    50,
+    16,
+    true
+   ],
+   [
+    80,
+    30,
+    false
+   ]
+  ]
+ },
+ "ย.5": {
+  "far": 4,
+  "open": 7.5,
+  "around": 0,
+  "height": null,
+  "condo": [
+   [
+    10000,
+    0,
+    false
+   ],
+   [
+    null,
+    30,
+    true
+   ]
+  ],
+  "office": [
+   [
+    300,
+    0,
+    false
+   ],
+   [
+    1000,
+    12,
+    true
+   ]
+  ],
+  "hotel": [
+   [
+    50,
+    0,
+    false
+   ],
+   [
+    80,
+    16,
+    true
+   ],
+   [
+    null,
+    30,
+    true
+   ]
+  ]
+ },
+ "ย.6": {
+  "far": 4.5,
+  "open": 6.5,
+  "around": 0,
+  "height": null,
+  "condo": [
+   [
+    10000,
+    0,
+    false
+   ],
+   [
+    null,
+    30,
+    true
+   ]
+  ],
+  "office": [
+   [
+    1000,
+    0,
+    false
+   ],
+   [
+    2000,
+    16,
+    true
+   ],
+   [
+    5000,
+    30,
+    true
+   ]
+  ],
+  "hotel": [
+   [
+    50,
+    0,
+    false
+   ],
+   [
+    80,
+    16,
+    true
+   ],
+   [
+    null,
+    30,
+    true
+   ]
+  ]
+ },
+ "ย.7": {
+  "far": 5,
+  "open": 6,
+  "around": 0,
+  "height": null,
+  "condo": [
+   [
+    10000,
+    0,
+    false
+   ],
+   [
+    null,
+    30,
+    true
+   ]
+  ],
+  "office": [
+   [
+    1000,
+    0,
+    false
+   ],
+   [
+    10000,
+    16,
+    true
+   ]
+  ],
+  "hotel": [
+   [
+    50,
+    0,
+    false
+   ],
+   [
+    null,
+    16,
+    true
+   ]
+  ]
+ },
+ "ย.8": {
+  "far": 6,
+  "open": 5,
+  "around": 0,
+  "height": null,
+  "condo": [
+   [
+    null,
+    0,
+    false
+   ]
+  ],
+  "office": [
+   [
+    1000,
+    0,
+    false
+   ],
+   [
+    2000,
+    12,
+    true
+   ],
+   [
+    5000,
+    16,
+    true
+   ],
+   [
+    10000,
+    30,
+    true
+   ]
+  ],
+  "hotel": [
+   [
+    50,
+    0,
+    false
+   ],
+   [
+    null,
+    16,
+    true
+   ]
+  ]
+ },
+ "ย.9": {
+  "far": 7,
+  "open": 4.5,
+  "around": 0,
+  "height": null,
+  "condo": [
+   [
+    null,
+    0,
+    false
+   ]
+  ],
+  "office": [
+   [
+    10000,
+    0,
+    false
+   ],
+   [
+    null,
+    16,
+    true
+   ]
+  ],
+  "hotel": [
+   [
+    80,
+    0,
+    false
+   ],
+   [
+    null,
+    12,
+    true
+   ]
+  ]
+ },
+ "ย.10": {
+  "far": 8,
+  "open": 4,
+  "around": 0,
+  "height": null,
+  "condo": [
+   [
+    null,
+    0,
+    false
+   ]
+  ],
+  "office": [
+   [
+    10000,
+    0,
+    false
+   ],
+   [
+    null,
+    12,
+    true
+   ]
+  ],
+  "hotel": [
+   [
+    80,
+    0,
+    false
+   ],
+   [
+    null,
+    12,
+    true
+   ]
+  ]
+ },
+ "พ.1": {
+  "far": 5,
+  "open": 6,
+  "around": 0,
+  "height": null,
+  "condo": [
+   [
+    5000,
+    0,
+    false
+   ]
+  ],
+  "office": [
+   [
+    5000,
+    0,
+    false
+   ],
+   [
+    10000,
+    16,
+    true
+   ]
+  ],
+  "hotel": [
+   [
+    80,
+    0,
+    false
+   ],
+   [
+    null,
+    16,
+    true
+   ]
+  ]
+ },
+ "พ.2": {
+  "far": 6,
+  "open": 5,
+  "around": 0,
+  "height": null,
+  "condo": [
+   [
+    5000,
+    0,
+    false
+   ],
+   [
+    10000,
+    16,
+    true
+   ],
+   [
+    null,
+    30,
+    true
+   ]
+  ],
+  "office": [
+   [
+    5000,
+    0,
+    false
+   ],
+   [
+    10000,
+    16,
+    true
+   ],
+   [
+    null,
+    30,
+    true
+   ]
+  ],
+  "hotel": [
+   [
+    80,
+    0,
+    false
+   ],
+   [
+    null,
+    16,
+    true
+   ]
+  ]
+ },
+ "พ.3": {
+  "far": 7,
+  "open": 4.5,
+  "around": 0,
+  "height": null,
+  "condo": [
+   [
+    5000,
+    0,
+    false
+   ],
+   [
+    10000,
+    16,
+    true
+   ],
+   [
+    null,
+    30,
+    true
+   ]
+  ],
+  "office": [
+   [
+    5000,
+    0,
+    false
+   ],
+   [
+    10000,
+    16,
+    true
+   ],
+   [
+    null,
+    30,
+    true
+   ]
+  ],
+  "hotel": [
+   [
+    80,
+    0,
+    false
+   ],
+   [
+    null,
+    16,
+    true
+   ]
+  ]
+ },
+ "พ.4": {
+  "far": 8,
+  "open": 4,
+  "around": 0,
+  "height": null,
+  "condo": [
+   [
+    null,
+    0,
+    false
+   ]
+  ],
+  "office": [
+   [
+    10000,
+    0,
+    false
+   ],
+   [
+    null,
+    16,
+    true
+   ]
+  ],
+  "hotel": [
+   [
+    80,
+    0,
+    false
+   ],
+   [
+    null,
+    16,
+    true
+   ]
+  ]
+ },
+ "พ.5": {
+  "far": 10,
+  "open": 3,
+  "around": 0,
+  "height": null,
+  "condo": [
+   [
+    null,
+    0,
+    false
+   ]
+  ],
+  "office": [
+   [
+    10000,
+    0,
+    false
+   ],
+   [
+    null,
+    12,
+    true
+   ]
+  ],
+  "hotel": [
+   [
+    80,
+    0,
+    false
+   ],
+   [
+    null,
+    12,
+    true
+   ]
+  ]
+ },
+ "อ.1": {
+  "far": 2,
+  "open": 15,
+  "around": 0,
+  "height": null,
+  "condo": [
+   [
+    2000,
+    0,
+    false
+   ]
+  ],
+  "office": [
+   [
+    500,
+    0,
+    false
+   ]
+  ],
+  "hotel": "banned"
+ },
+ "อ.2": {
+  "far": 1.5,
+  "open": 20,
+  "around": 0,
+  "height": null,
+  "condo": [
+   [
+    2000,
+    0,
+    false
+   ]
+  ],
+  "office": [
+   [
+    500,
+    0,
+    false
+   ]
+  ],
+  "hotel": "banned"
+ },
+ "อ.3": {
+  "far": 1,
+  "open": 40,
+  "around": 0,
+  "height": null,
+  "condo": [
+   [
+    1000,
+    0,
+    false
+   ]
+  ],
+  "office": [
+   [
+    300,
+    0,
+    false
+   ]
+  ],
+  "hotel": "banned"
+ },
+ "ก.1": {
+  "far": 0.5,
+  "open": 100,
+  "around": 2,
+  "height": 12,
+  "condo": "banned",
+  "office": [
+   [
+    100,
+    0,
+    false
+   ]
+  ],
+  "hotel": "banned"
+ },
+ "ก.2": {
+  "far": 1,
+  "open": 40,
+  "around": 2,
+  "height": 12,
+  "condo": "banned",
+  "office": [
+   [
+    100,
+    0,
+    false
+   ],
+   [
+    300,
+    16,
+    false
+   ]
+  ],
+  "hotel": "banned"
+ },
+ "ก.3": {
+  "far": 0.5,
+  "open": 100,
+  "around": 2,
+  "height": 12,
+  "condo": "banned",
+  "office": [
+   [
+    100,
+    0,
+    false
+   ]
+  ],
+  "hotel": "banned"
+ },
+ "ก.4": {
+  "far": 1,
+  "open": 40,
+  "around": 2,
+  "height": 12,
+  "condo": "banned",
+  "office": [
+   [
+    100,
+    0,
+    false
+   ]
+  ],
+  "hotel": "banned"
+ },
+ "ก.5": {
+  "far": 1,
+  "open": 40,
+  "around": 2,
+  "height": 12,
+  "condo": [
+   [
+    1000,
+    0,
+    false
+   ]
+  ],
+  "office": [
+   [
+    100,
+    0,
+    false
+   ],
+   [
+    300,
+    12,
+    false
+   ]
+  ],
+  "hotel": "banned"
+ },
+ "ศ.1": {
+  "far": 3,
+  "open": 10,
+  "around": 0,
+  "height": null,
+  "condo": [
+   [
+    1000,
+    0,
+    false
+   ]
+  ],
+  "office": [
+   [
+    1000,
+    0,
+    false
+   ]
+  ],
+  "hotel": [
+   [
+    50,
+    0,
+    false
+   ]
+  ]
+ },
+ "ศ.2": {
+  "far": 4,
+  "open": 7.5,
+  "around": 0,
+  "height": null,
+  "condo": [
+   [
+    1000,
+    0,
+    false
+   ]
+  ],
+  "office": [
+   [
+    5000,
+    0,
+    false
+   ],
+   [
+    10000,
+    16,
+    false
+   ]
+  ],
+  "hotel": [
+   [
+    80,
+    0,
+    false
+   ]
+  ]
+ },
+ "ส.": {
+  "far": null,
+  "open": null,
+  "around": 0,
+  "height": null,
+  "condo": "banned",
+  "office": "banned",
+  "hotel": "banned"
+ }
+}

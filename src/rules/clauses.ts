@@ -4,8 +4,10 @@
  * Links go to copies kept by the Association of Siamese Architects; the Royal Gazette site does not open for us.
  */
 import type { Brief, Site } from './types'
+import { sizeText, USE_NAME, needText, ZONES } from './zones'
 
-export interface Clause { law: string; thai: string; english: string; url: string }
+/** `thai` is left out where we link to the page but have not copied the wording. */
+export interface Clause { law: string; thai?: string; english: string; url: string }
 export interface Why {
   /** One or two plain sentences: what the rule is for and how we measured it. */
   plain: string
@@ -21,6 +23,7 @@ const mr33 = (page: number) => `${ASA}cba/mr/mr35-33-upd69.pdf#page=${page}`
 const bma = (page: number) => `${ASA}cba/bb/bb44-03.pdf#page=${page}`
 const PLAN = 'Bangkok city plan 2013', MR55 = 'Ministerial Regulation 55 (2000)', MR33 = 'Ministerial Regulation 33 (1992, amended 1997)', BMA = 'Bangkok building ordinance 2001'
 
+/** Wording for zone พ.3, copied out. The other zones follow the same pattern with other numbers. */
 const SIZE: Record<Brief['use'], Clause> = {
   condo: {
     law: `${PLAN}, clause 20 (9)`, url: plan(44),
@@ -37,6 +40,18 @@ const SIZE: Record<Brief['use'], Clause> = {
     thai: 'โรงแรมตามกฎหมายว่าด้วยโรงแรมที่มีจำนวนห้องพักเกิน ๘๐ ห้อง เว้นแต่ที่ตั้งอยู่ริมถนนสาธารณะที่มีขนาดเขตทางไม่น้อยกว่า ๑๖ เมตร หรือตั้งอยู่ภายในระยะ ๕๐๐ เมตร จากบริเวณโดยรอบสถานีรถไฟฟ้าขนส่งมวลชน',
     english: 'Not allowed: hotels with more than 80 rooms, except beside a public road at least 16 m wide, or within 500 m of the area around a rail transit station.',
   },
+}
+
+/** The zone's own clause on sizes: copied wording for พ.3, our summary for the rest. */
+const sizeClause = ({ zone, use }: Brief): Clause => {
+  const z = ZONES[zone]
+  if (zone === 'พ.3') return SIZE[use]
+  const text = z.uses[use].map((b) => `${b.upTo === Infinity ? 'any larger size' : `up to ${sizeText(use, b.upTo)}`}${b.road ? ` with ${needText(b)}` : ""}`).join('; ')
+  return { law: `${PLAN}, clause ${z.clause}`, url: plan(z.pages[0]), english: `Zone ${zone}, ${USE_NAME[use].toLowerCase()}: ${text}.` }
+}
+const ratio = (zone: Brief['zone'], thai: string, english: string): Clause => {
+  const z = ZONES[zone]
+  return { law: `${PLAN}, clause ${z.clause}${zone === 'พ.3' ? thai.includes('อัตราส่วนพื้นที่อาคารรวม') ? ' (1)' : ' (2)' : ''}`, url: plan(z.pages[1]), ...(zone === 'พ.3' ? { thai } : {}), english }
 }
 
 const STRIP: Record<string, Clause> = {
@@ -68,15 +83,17 @@ const EDGE: Clause = {
   english: 'The outermost edge of a high-rise or extra-large building, above or below ground, must be at least 6.00 m from other people’s land and from public roads.',
 }
 
+const pct = (v: number) => `${Math.round(v * 1000) / 10}%`
 export const whyFor = (id: string, site: Site, brief: Brief, tall: boolean): Why | null => {
+  const zone = brief.zone, z = ZONES[zone]
   switch (id) {
     case 'far': return {
-      plain: 'Add up every floor, including parking and balconies. The total may be at most 7 times the area of the plot.',
-      clauses: [{ law: `${PLAN}, clause 20 (1)`, url: plan(46), thai: 'มีอัตราส่วนพื้นที่อาคารรวมต่อพื้นที่ดินไม่เกิน ๗ : ๑', english: 'The ratio of total building area to land area is at most 7 : 1.' }],
+      plain: `Add up every floor, including parking and balconies. ${z.far === null ? 'We know no zone limit here. The building regulations hold tall buildings to 10 times the plot.' : `In zone ${z.id} the total may be at most ${z.far} times the area of the plot.`}`,
+      clauses: z.far === null ? [] : [ratio(zone, 'มีอัตราส่วนพื้นที่อาคารรวมต่อพื้นที่ดินไม่เกิน ๗ : ๑', `The ratio of total building area to land area is at most ${z.far} : 1.`)],
     }
     case 'use-size': return {
-      plain: `${brief.use === 'hotel' ? 'Big hotels need a wide road or a station.' : 'Big buildings need a wide road or a station.'} A road counts only if the plan names it in its lists and enough of the plot lies along it.${brief.use === 'office' ? ' The law counts operating area. We count all floor area, which is stricter.' : ''}`,
-      clauses: [SIZE[brief.use]],
+      plain: `${brief.use === 'hotel' ? 'Each zone sets how many rooms a hotel may have.' : 'Each zone sets how big a building may be.'} Bigger ones often need a wide road or a station. A road counts only if the plan names it in its lists and enough of the plot lies along it.${brief.use === 'office' ? ' The law counts operating area. We count all floor area, which is stricter.' : ''}`,
+      clauses: zone === 'none' ? [] : [sizeClause(brief)],
       unclear: { strict: 'the whole plot must be within 500 m of the station platform.', looser: 'any part of the plot within 500 m is enough.' },
     }
     case 'class': return { plain: 'At 23 m tall, or 10,000 m² of floor area, a building moves to a stricter set of rules: wider gaps, a fire road all round, a wider road outside.', clauses: [HIGH] }
@@ -116,18 +133,20 @@ export const whyFor = (id: string, site: Site, brief: Brief, tall: boolean): Why
       }
     }
     case 'open': return {
-      plain: 'Ground with nothing built over it. Two rules apply and the larger one wins: a share of the plot, and 4.5% of all floor area.',
+      plain: `Ground with nothing built over it. ${z.open ? `Two rules apply and the larger one wins: a share of the plot, and in zone ${z.id} ${pct(z.open)} of all floor area.` : 'A share of the plot must stay open.'}`,
       clauses: [
         { law: `${BMA}, clause 52`, url: bma(15), thai: '(1) อาคารอยู่อาศัย ต้องมีที่ว่างไม่น้อยกว่า 30 ใน 100 ส่วนของพื้นที่ที่ดิน (2) … อาคารอื่น ซึ่งไม่ได้ใช้เป็นที่อยู่อาศัย ต้องมีที่ว่างไม่น้อยกว่า 10 ใน 100 ส่วนของพื้นที่ที่ดิน', english: '(1) Homes: at least 30% of the land must stay open. (2) … other buildings not used as homes: at least 10%.' },
-        { law: `${PLAN}, clause 20 (2)`, url: plan(46), thai: 'มีอัตราส่วนของที่ว่างต่อพื้นที่อาคารรวมไม่น้อยกว่าร้อยละสี่จุดห้า แต่อัตราส่วนของที่ว่างต้องไม่ต่ำกว่าเกณฑ์ขั้นต่ำของที่ว่างอันปราศจากสิ่งปกคลุมตามกฎหมายว่าด้วยการควบคุมอาคาร', english: 'Open space is at least 4.5% of total building area, and never below the minimum in building control law.' },
+        ...(z.open ? [ratio(zone, 'มีอัตราส่วนของที่ว่างต่อพื้นที่อาคารรวมไม่น้อยกว่าร้อยละสี่จุดห้า แต่อัตราส่วนของที่ว่างต้องไม่ต่ำกว่าเกณฑ์ขั้นต่ำของที่ว่างอันปราศจากสิ่งปกคลุมตามกฎหมายว่าด้วยการควบคุมอาคาร', `Open space is at least ${pct(z.open)} of total building area, and never below the minimum in building control law.`)] : []),
       ],
       ...(brief.use === 'hotel' ? { unclear: { strict: 'a hotel is a place to stay, so 30%.', looser: 'a hotel is a public building, so 10%.' } } : {}),
     }
     case 'planted': return {
       plain: 'Half of the open space must be soil where water can sink in and trees can grow. We don’t count driveways or the fire road.',
-      clauses: [{ law: `${PLAN}, clause 20 (2)`, url: plan(46), thai: 'ให้มีพื้นที่น้ำซึมผ่านได้เพื่อปลูกต้นไม้ไม่น้อยกว่าร้อยละห้าสิบของพื้นที่ว่าง', english: 'Provide ground that water can pass through, for trees, of at least 50% of the open space.' }],
+      clauses: zone === 'none' ? [] : [ratio(zone, 'ให้มีพื้นที่น้ำซึมผ่านได้เพื่อปลูกต้นไม้ไม่น้อยกว่าร้อยละห้าสิบของพื้นที่ว่าง', 'Provide ground that water can pass through, for trees, of at least 50% of the open space.')],
       unclear: { strict: 'half of all the ground left open.', looser: 'half of the open space the law requires.' },
     }
+    case 'zone-height': return { plain: `Zone ${z.id} is for low buildings. The height is taken from the road to the top of the walls of the highest floor.`, clauses: [{ law: `${PLAN}, clause ${z.clause}`, url: plan(z.pages[1]), english: `Buildings may be at most ${z.maxTop} m tall, from road level to the top of the wall of the highest floor.` }] }
+    case 'around': return { plain: `In zone ${z.id} every building needs clear ground on all sides. Two buildings each need their own.`, clauses: [{ law: `${PLAN}, clause ${z.clause}`, url: plan(z.pages[1]), english: `Keep at least ${z.around} m of open ground round the building.` }] }
     case 'tall-road': return { plain: 'Fire engines must be able to reach a tall building, so the road outside must be wide enough.', clauses: [{ law: `${MR33}, clause 2`, url: mr33(2), thai: 'ที่ดินที่ใช้เป็นที่ตั้งของอาคารสูงหรืออาคารขนาดใหญ่พิเศษที่มีพื้นที่อาคารรวมกันทุกชั้นไม่เกิน 30,000 ตารางเมตร ต้องมีด้านหนึ่งด้านใดของที่ดินนั้นยาวไม่น้อยกว่า 12.00 เมตร ติดถนนสาธารณะที่มีเขตทางกว้างไม่น้อยกว่า 10.00 เมตร', english: 'For a high-rise or extra-large building of up to 30,000 m², one side of the land at least 12.00 m long must touch a public road at least 10.00 m wide. (Above 30,000 m² the road must be 18.00 m wide.)' }] }
     case 'fire-road': return { plain: 'A clear road at least 6 m wide must run all the way round. We keep the 2 m planted strip separate from it, so on some sides the two add up to 8 m.', clauses: [{ law: `${MR33}, clause 3`, url: mr33(2), thai: 'อาคารสูงหรืออาคารขนาดใหญ่พิเศษต้องจัดให้มีถนนที่มีผิวการจราจรกว้างไม่น้อยกว่า 6.00 เมตร ที่ปราศจากสิ่งปกคลุมโดยรอบอาคาร เพื่อให้รถดับเพลิงสามารถเข้าออกได้โดยสะดวก', english: 'A high-rise or extra-large building must have a road with a surface at least 6.00 m wide, with nothing over it, all round the building, so fire engines can get in and out easily.' }] }
     case 'fire-link': return { plain: 'The law asks for a 6 m road round the building that fire engines can use. With separate blocks, we also ask that those roads connect, so an engine can get to each one. That is our reading.', clauses: [] }
@@ -142,4 +161,4 @@ export const whyFor = (id: string, site: Site, brief: Brief, tall: boolean): Why
 }
 
 /** Rules that shape the space, so it can be shown without them. */
-export const SHAPING = ['far', 'use-size', 'neighbour', 'road-setback', 'water', 'height', 'strip', 'open'] as const
+export const SHAPING = ['far', 'use-size', 'zone-height', 'around', 'neighbour', 'road-setback', 'water', 'height', 'strip', 'open'] as const

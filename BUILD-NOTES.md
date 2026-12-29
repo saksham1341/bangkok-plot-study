@@ -9,7 +9,8 @@ Facts only: what broke, what the AI got wrong, how it was found, what the tool c
 | Work on it | `pnpm exec vite --port 5199` |
 | Finished build | `pnpm exec vite build`, then `pnpm exec vite preview --port 5198` |
 | All rule tests (about 30 s, or over a minute if the computer is busy) | `pnpm exec vitest run` |
-| Browser tests, with the finished build running | `node tests/browser.mjs`, `node tests/flow.mjs`, `node tests/early.mjs`, `node tests/drag.mjs`, `node tests/examples.mjs` (photographs every design; set `URL0` to `http://localhost:5198/`), `node tests/break-it.mjs` (set `PART` to `plots`, `hands` or `phone`) |
+| Browser tests, with the finished build running | `node tests/browser.mjs`, `node tests/flow.mjs`, `node tests/early.mjs`, `node tests/drag.mjs`, `node tests/examples.mjs` (photographs every design; set `URL0` to `http://localhost:5198/`), `node tests/break-it.mjs` (set `PART` to `plots`, `hands` or `phone`), `node tests/zones.mjs` (one plot in each zone; set `PART` to `0` or `1`), `node tests/pick-zone.mjs` |
+| Trace the zone map again (about 1 min; needs the scan in `sources/`) | see the top of `data/trace_all_zones.py` |
 | Hosting trial, after a build (starts its own server) | `node tests/hosted.mjs` |
 
 ## Mistakes the AI made, and how they were found
@@ -38,22 +39,37 @@ Facts only: what broke, what the AI got wrong, how it was found, what the tool c
 | With separate blocks, the rear block's fire road could be cut off from the street by planting. The checker didn't look for this. Both now do. | Rereading the ground plan while fixing the search |
 | "Stepped" on the Naradhiwas example was two straight towers. The name now comes from the finished shape: "Stepped" only if a block really gets smaller as it rises, otherwise "Fitted". | Looking at the 3D view |
 | A tower smaller than the limit kept parking sized for the largest one: 271 spaces where 155 were needed. | Reading the numbers on the Naradhiwas example |
+| The first trace of all zones guessed where one zone ends and the next begins inside the same colour. Many of those borders were wrong. They follow canals the guess ignored, or are written only as distances ("1,000 m from Ram Inthra Road"). 135 corrections, 8 of them marked as unsettled. | Reading each area's written description against the map |
+| Two zone labels, พ.4-5 and พ.5-5, were read the wrong way round, which put Wongwian Yai in the wrong zone. | A second check against the written descriptions |
+| A street name printed in brown was read as a strip of zone ย.9, and a 130 m block (ย.5-2) was dropped as print noise. | Listing every small patch on the finished map |
+| Big road junctions came out as "no zone". | Looking at the map in the tool |
 
 ## Tests, last run 29 Dec
 
-- 98 automated tests pass. 58 are worked by hand from the law.
-- 4,000 random plots for the allowed space, and 1,650 for the designs (some shrunk, some enlarged). The 3,795 designs broke no rule in the checker, and their floor areas add up.
+- 157 automated tests pass.
+- The limits of all 26 zones were read twice from the regulation, the second time without seeing the first reading. A test compares the two. They agree on every limit.
+- Half of the random plots are in พ.3, the rest in other zones or none.
+- Browser: a condo and an office on one plot in each of the 26 zones. No failed checks, no page errors.
+- Zone map: of 496 labels, 489 lie in or within 160 m of their own zone. The other 7 belong to small areas labelled from a distance. พ.3 matches the earlier hand trace, apart from roads and junctions now being filled in.
+- 4,000 random plots for the allowed space, and 1,650 for the designs (some shrunk, some enlarged). The 3,132 designs broke no rule in the checker, and their floor areas add up.
 - The checker shares the numbers in the law with the design code, but no geometry code. A wrong number in `law.ts` would fool both. The hand-worked tests are the guard against that.
 - 17 tests damage a good design on purpose, or check the area maths, to show the checker notices.
 - One test reads the real map tiles near the Rama III example and checks that every river, pond and park outline is drawn in full.
 - Browser: every design of the three examples, 27 odd plots and bad links, bad road widths, 40 fast clicks, 24 fast step changes, 12 fast site changes, five screen sizes, and the four steps from an empty map to the rules. No page errors.
 - Speed on this laptop (AMD built-in graphics, Edge without a window): 69 frames a second while dragging the plot on the large map, 89 while dragging a corner, 90 while turning the view. Slowest single frame: 123 ms. Measured before the last design changes; a rerun while another program filled the processor gave 55, 90 and 90. First page about 2 s after opening, from this computer, not over the internet.
-- Hosting trial on this computer, copying how Cloudflare says it serves files, with a slowed connection: a shared link shows its designs after about 1.6 s at 40 Mbit and 2.3 s at 10 Mbit. The first visit loads about 1 MB, plus the background map. Not yet measured on the real site.
+- Hosting trial on this computer, copying how Cloudflare says it serves files, with a slowed connection: a shared link shows its designs after about 1.6 s at 40 Mbit and 2.3 s at 10 Mbit. The first visit loads about 1.1 MB, plus the background map. Not yet measured on the real site.
 
 ## Known limits
 
 Law
-- Only zone พ.3 of the 2013 plan. A new plan is expected in 2027.
+- Condos, offices and hotels in the 26 zones of the 2013 plan. A new plan is expected in 2027. Houses, shops, factories and other uses are not covered.
+- พ.3 is the zone we know best. It has the copied Thai wording. For the other zones the tool gives our English summary and a link to the page.
+- The old town (ศ.1, ศ.2) also has its own height limits. We have not read them. The tool says so there.
+- Other local building rules in districts outside the examples were not searched for.
+- In ก.5, condos up to 1,000 m² are allowed within 500 m of a university. The tool does not check this, says so, and treats them as not allowed.
+- Exceptions for state low-income housing, and for research offices, are not included.
+- Where a plot covers two zones, the zone with the larger share is used for all of it, with a warning.
+- On army and palace land the map shows no zone. There only the building regulations are applied, and the tool says so.
 - About 34 other roads have special strip rules we have not read. There we assume nothing may stand in the 15 m strip.
 - Floor area bonuses in the plan are not added.
 - Office size is judged on all floor area. The law counts operating area, so our answer is on the strict side.
@@ -61,7 +77,8 @@ Law
 - We treat the 15 m strips as rules for the strip, not the whole plot. That is our reading.
 
 Data
-- Zone areas are traced from the printed map. 90% of test points were within 24 m, the worst 47 m. The tool warns within 50 m of an edge.
+- Zone areas are traced from the printed map. 90% of test points were within 24 m, the worst 47 m. The tool warns within 50 m of an edge. Borders that are only described in words, not printed, can be off by a further 25 m or so.
+- Eight small places where the border could not be settled carry a warning naming both zones. The largest is a strip on the south side of Sukhumvit Road, east of Soi 24 (ย.10 or ย.9).
 - Legal road widths come from the plan's lists where the road is named. Others are guesses to confirm.
 - Where a station's platform is not mapped, distance is measured to its centre point.
 - Building heights around the site are mostly estimates. They were not checked by hand near the examples.

@@ -130,3 +130,14 @@ Others offered: a start screen followed by a tidied version of the old screen; t
 parts reordered and numbered. For the first view: a finished example, as before.
 
 **Saksham's reason for changing it:** "the interface and the flow isn't the most intuitive. it needs to have a logical flow"
+
+## D15. More zones (29 Dec)
+
+**Choice: the whole map.** Every place gets the laws we know for it, and the tool says how sure it is.
+This replaces "one zone" in D1 and D5.
+
+Options offered: the five commercial zones, then the dense residential ones if time allows (AI's
+suggestion); commercial only; every homes and commercial zone. Saksham went further than all three.
+
+**In Saksham's words:** "the whole map, sure we have better infromation on laws of some zones so they
+apply there, every place gets whatever laws we know of it"

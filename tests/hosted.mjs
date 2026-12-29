@@ -25,7 +25,7 @@ for (const [name, url, mbit, ms] of [['warm-up', link([100.5363, 13.7084]), 0, 0
   d.on('Network.responseReceived', (e) => { if (e.response.url.startsWith(home)) kind[e.requestId] = e.response.url.includes('/tiles/') ? 'tiles' : /\.js/.test(e.response.url) ? 'code' : 'other' })
   d.on('Network.loadingFinished', (e) => { const k = kind[e.requestId]; if (k) own[k] = (own[k] ?? 0) + e.encodedDataLength / 1000 })
   if (mbit) await d.send('Network.emulateNetworkConditions', { offline: false, latency: ms, downloadThroughput: (mbit * 1e6) / 8, uploadThroughput: 6e5 })
-  const before = missed, t = Date.now(); await p.goto(url, { waitUntil: 'commit' }); await p.waitForSelector('.cards button strong, .examples', { timeout: 25000 }); const first = Date.now() - t
+  const before = missed, t = Date.now(); await p.goto(url, { waitUntil: 'commit' }); await p.waitForSelector('.cards button strong, .examples, .lead .problem', { timeout: 25000 }); const first = Date.now() - t
   await p.waitForLoadState('networkidle', { timeout: 15000 }).catch(() => bad.push('network never went quiet')); const all = Date.now() - t
   const seen = await p.evaluate(() => ({ big: document.querySelector('.big')?.firstChild?.textContent, zone: document.querySelector('.zone')?.textContent.slice(0, 45) }))
   if (name !== 'warm-up') console.log(`${name}: usable after ${first} ms, all quiet ${all} ms | kB ${Object.entries(own).map(([k, v]) => k + ' ' + Math.round(v)).join(', ')} | missing files answered with home page: ${missed - before} | ${seen.big} m², ${seen.zone} | problems ${bad.length ? JSON.stringify([...new Set(bad)]) : 'none'}`)

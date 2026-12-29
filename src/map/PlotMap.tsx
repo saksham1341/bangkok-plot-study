@@ -41,8 +41,9 @@ export const PlotMap = ({ zones, small }: { zones: FeatureCollection | null; sma
     m.once('style.load', () => {
       const src = (id: string) => m.addSource(id, { type: 'geojson', data: empty })
       ;['zones', 'plot', 'sides', 'corners', 'draw'].forEach(src)
-      m.addLayer({ id: 'zones', type: 'fill', source: 'zones', paint: { 'fill-color': '#d1495b', 'fill-opacity': ['interpolate', ['linear'], ['zoom'], 10, 0.32, 16, 0.09] } })
-      m.addLayer({ id: 'zones-line', type: 'line', source: 'zones', paint: { 'line-color': '#d1495b', 'line-opacity': 0.55, 'line-width': 1.2, 'line-dasharray': [3, 2] } })
+      m.addLayer({ id: 'zones', type: 'fill', source: 'zones', paint: { 'fill-color': ['get', 'c'], 'fill-opacity': ['interpolate', ['linear'], ['zoom'], 10, 0.38, 13, 0.26, 16, 0.12] } })
+      m.addLayer({ id: 'zones-line', type: 'line', source: 'zones', paint: { 'line-color': ['get', 'c'], 'line-opacity': 0.7, 'line-width': 1.2, 'line-dasharray': [3, 2] } })
+      m.addLayer({ id: 'zones-name', type: 'symbol', source: 'zones', minzoom: 11.5, layout: { 'text-field': ['get', 'z'], 'text-font': ['Noto Sans Bold'], 'text-size': 13, 'text-padding': 12 }, paint: { 'text-color': '#1c3331', 'text-halo-color': '#ffffff', 'text-halo-width': 1.6 } })
       m.addLayer({ id: 'plot', type: 'fill', source: 'plot', paint: { 'fill-color': '#f2a33a', 'fill-opacity': 0.28 } })
       m.addLayer({ id: 'sides-hit', type: 'line', source: 'sides', paint: { 'line-width': 18, 'line-opacity': 0 } })
       m.addLayer({ id: 'sides', type: 'line', source: 'sides', layout: { 'line-cap': 'round' }, paint: { 'line-color': ['get', 'c'], 'line-width': ['case', ['get', 'on'], 7, 3.5] } })

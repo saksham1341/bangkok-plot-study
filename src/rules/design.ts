@@ -13,6 +13,7 @@ import { ASSUME, greenStrip, openShare, PARKING, PLAN, TALL } from './law'
 import { allowedAt, keepsAt, reachableByFireEngine, type Keep } from './envelope'
 import { frontage, roadLines, roadOf, sideOf, type RoadLine } from './site'
 import type { Brief, ClassId, ClassResult, Design, DesignShape, Floor, Site, Study } from './types'
+import { ZONES } from './zones'
 
 interface Ctx {
   site: Site; brief: Brief; lines: RoadLine[]; c: ClassResult; plotArea: number; tall: boolean
@@ -36,7 +37,7 @@ const contextFor = (site: Site, brief: Brief, c: ClassResult, plotArea: number):
   return {
     site, brief, lines, c, plotArea, tall, legal, ground: tall ? reachableByFireEngine(site) : [site.plot],
     keeps: c.slices.map((s) => [...keepsAt(site, lines, c.id, s.top, brief), ...extra]),
-    cover: plotArea - Math.max(openShare(brief.use, brief.reading) * plotArea, PLAN.openSpaceOfFloorArea * c.maxFloorArea),
+    cover: plotArea - Math.max(openShare(brief.use, brief.reading) * plotArea, ZONES[brief.zone].open * c.maxFloorArea),
   }
 }
 
@@ -48,7 +49,7 @@ const groundPlan = (x: Ctx, footprint: Shape): Ground => {
   const around = tall ? inset(footprint, -TALL.fireRoad) : []
   const solid = footprint.filter((r) => ringArea(r) > 0)
   const drive = wayIn(x, footprint), open = x.plotArea - shapeArea(footprint)
-  const need = Math.max(openShare(brief.use, brief.reading) * x.plotArea, PLAN.openSpaceOfFloorArea * x.c.maxFloorArea)
+  const need = Math.max(openShare(brief.use, brief.reading) * x.plotArea, ZONES[brief.zone].open * x.c.maxFloorArea)
   // Half of the open space must be planted. Strict: half of what is left open. Looser: half of what the law requires.
   const plantedNeed = PLAN.plantedShare * (brief.reading === 'strict' ? open : need)
   const green = (extra: Ring[]) => subtract([site.plot], [...solid, ...around, ...extra, ...(drive ? [drive] : [])])

@@ -6,7 +6,8 @@ import { expect, it } from 'vitest'
 import { study } from '../src/rules/envelope'
 import { bounds, isSimple, type Pt } from '../src/rules/geom'
 import type { Reading, Site, Use } from '../src/rules/types'
-import { brief, seeded } from './helpers'
+import readings from './zone-readings.json'
+import { brief, randomZone, seeded } from './helpers'
 import { randomSite } from './random'
 
 const seg = (p: Pt, a: Pt, b: Pt) => {
@@ -24,11 +25,11 @@ const inside = (p: Pt, rings: Pt[][]) => {
   return c % 2 === 1
 }
 /** Closest legal distance shortfall in metres: negative means the point breaks a rule. Only rules that use the true sides. */
-const slack = (s: Site, p: Pt, z: number, cls: string, reading: Reading) => {
+const slack = (s: Site, p: Pt, z: number, cls: string, reading: Reading, around = 0) => {
   let m = Infinity
   s.plot.forEach((a, i) => {
     const b = s.plot[(i + 1) % s.plot.length], side = s.sides[i], d = seg(p, a, b)
-    let need = cls === 'tall' ? 6 : 0
+    let need = Math.max(around, cls === 'tall' ? 6 : 0)
     if (side.kind === 'neighbour') need = Math.max(need, cls === 'low9' || (reading === 'looser' && z <= 9) ? 2 : 3)
     if (side.kind === 'canal') need = Math.max(need, side.width >= 10 ? 6 : 3)
     if (side.kind === 'river') need = Math.max(need, z > 16 ? 45 : z > 8 ? 15 : 6)
@@ -43,6 +44,8 @@ const slack = (s: Site, p: Pt, z: number, cls: string, reading: Reading) => {
 }
 
 const uses: Use[] = ['condo', 'office', 'hotel']
+/** Zone limits from the second reading of the plan, not from the table the engine uses. */
+const law: Record<string, { far: number | null; open: number | null; around: number; height: number | null }> = readings
 export const envelopeBatch = (batch: number, count = 1000) =>
   it(`batch ${batch}, ${count} plots: every allowed point obeys the distances, higher floors never exceed lower ones, areas add up`, () => {
     let studied = 0, points = 0
@@ -52,27 +55,30 @@ export const envelopeBatch = (batch: number, count = 1000) =>
       const s = randomSite(seed), r = seeded(seed + 7)
       if (!isSimple(s.plot)) continue
       const reading: Reading = r() < 0.5 ? 'strict' : 'looser'
-      const st = study(s, brief({ use: uses[k % 3], reading }))
+      const zone = randomZone(seed), z = law[zone] ?? { far: null, open: 0, around: 0, height: null }
+      const st = study(s, brief({ use: uses[k % 3], reading, zone }))
       if (st.plotArea < 20) { expect(st.problem).toMatch(/under 20/); continue }
+      if (zone !== 'พ.3' && st.problem) { expect(st.problem).toMatch(/zone/i); continue }
       expect(st.problem).toBeNull()
       studied++
       for (const c of st.classes) {
         if (c.blocked) { expect(c.maxFloorArea).toBe(0); continue }
         c.slices.forEach((f, i) => {
           if (i && f.area > c.slices[i - 1].area + 0.05) bad.push(`${seed} ${c.id} floor ${i} grows`)
-          for (const ring of f.shape) for (const v of ring) if (slack(s, v, f.top, c.id, reading) < -0.0005) bad.push(`${seed} ${c.id} corner breaks by ${-slack(s, v, f.top, c.id, reading)}`)
+          for (const ring of f.shape) for (const v of ring) if (slack(s, v, f.top, c.id, reading, z.around) < -0.0005) bad.push(`${seed} ${c.id} corner breaks by ${-slack(s, v, f.top, c.id, reading, z.around)}`)
         })
         const f = c.slices[Math.floor(r() * c.slices.length)], [x0, y0, x1, y1] = bounds(f.shape)
         for (let q = 0; q < 12; q++) {
           const p: Pt = [x0 + r() * (x1 - x0), y0 + r() * (y1 - y0)]
           if (!inside(p, f.shape)) continue
           points++
-          if (!inside(p, [s.plot]) || slack(s, p, f.top, c.id, reading) < -0.0005) bad.push(`${seed} ${c.id} point`)
+          if (!inside(p, [s.plot]) || slack(s, p, f.top, c.id, reading, z.around) < -0.0005) bad.push(`${seed} ${c.id} point`)
         }
         const fits = c.slices.reduce((t, x) => t + Math.min(x.area, c.maxFootprint), 0)
         if (c.maxFloorArea > fits + 1) bad.push(`${seed} ${c.id} claims more floor area than fits`)
-        if (c.maxFloorArea > 7 * st.plotArea + 1e-6) bad.push(`${seed} over 7:1`)
-        if (c.openSpace < 0.045 * c.maxFloorArea - 1e-6) bad.push(`${seed} open space short`)
+        if (c.maxFloorArea > (z.far ?? (c.id === 'tall' ? 10 : Infinity)) * st.plotArea + 1e-6) bad.push(`${seed} ${zone} over the floor area ratio`)
+        if (c.openSpace < ((z.open ?? 0) / 100) * c.maxFloorArea - 1e-6) bad.push(`${seed} ${zone} open space short`)
+        if (z.height !== null && c.tallest > z.height + 0.002) bad.push(`${seed} ${zone} too tall`)
       }
     }
     expect(bad.slice(0, 5)).toEqual([])

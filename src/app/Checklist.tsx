@@ -30,7 +30,7 @@ export const Checklist = ({ name, checks, good, site, brief, tall, without }: { 
                   {why?.unclear && <p><b>Unclear in the law.</b> Strict: {why.unclear.strict} Looser: {why.unclear.looser} Now using: {brief.reading}.</p>}
                   {why?.clauses.map((q) => (
                     <figure key={q.law}>
-                      <blockquote lang="th">{q.thai}</blockquote>
+                      {q.thai && <blockquote lang="th">{q.thai}</blockquote>}
                       <p>{q.english}</p>
                       <figcaption><a href={q.url} target="_blank" rel="noreferrer">{q.law}</a></figcaption>
                     </figure>

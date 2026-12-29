@@ -1,16 +1,13 @@
-"""Trace the red commercial blocks labelled พ.3 on the scanned zoning map into public/zones.json.
+"""Trace the red commercial blocks labelled พ.3 on the scanned zoning map. trace_all_zones.py uses the result.
 
 The map uses one red for พ.1 to พ.5, so colour alone can't tell them apart. Blocks that stand alone are kept or
 dropped by the label printed on them. In the centre, where พ.3, พ.4 and พ.5 touch, they are cut apart along the
 streets, canals and offsets that the regulation's annex names as each block's boundary.
 """
-import json, numpy as np, shapely
+import numpy as np
 from PIL import Image, ImageDraw
 from scipy import ndimage as ni
 from pyproj import Transformer
-from shapely.geometry import Polygon, MultiPolygon, mapping
-from shapely.ops import unary_union
-from skimage import measure
 Image.MAX_IMAGE_PIXELS = None
 im = Image.open('sources/zoning-map-p101.jpeg').convert('RGB'); a = np.asarray(im).astype(int); H, W = a.shape[:2]
 r, g, b = a[..., 0], a[..., 1], a[..., 2]; sat = a.max(2) - a.min(2)
@@ -65,23 +62,3 @@ def lonlat(x, y):
     e, n = 645000 + (X - 300) * 13.4, 1540000 - (Y - 600) * 13.4
     for _ in range(12): gx, gy = grid(e, n); e, n = e + (X - gx) * 13.35, n - (Y - gy) * 13.35
     assert np.abs(X - gx).max() < .05; return T.transform(e, n)
-F = []; tot = 0
-for i, n in enumerate(names, 1):
-    ys, xs = np.nonzero(full == i); y0, y1, x0, x1 = ys.min(), ys.max() + 1, xs.min(), xs.max() + 1
-    m = full[y0:y1, x0:x1] == i; m = ni.binary_opening(ni.binary_closing(np.pad(m, 8), iterations=3), iterations=2)[8:-8, 8:-8]
-    q = ni.label(m)[0]; s = np.bincount(q.ravel()); s[0] = 0; m = np.isin(q, np.flatnonzero(s >= 90)); holes = ni.label(~m)[0]; hs = np.bincount(holes.ravel()); m |= np.isin(holes, np.flatnonzero(hs < 30))
-    ps = [Polygon(c[:, ::-1] + (x0 - 1, y0 - 1)) for c in measure.find_contours(np.pad(m, 1).astype(float), .5) if len(c) > 12]; ps = sorted((p.buffer(0) for p in ps), key=lambda p: -p.area); out = []
-    for p in ps:
-        for j, o in enumerate(out):
-            if o.contains(p.representative_point()): out[j] = o.difference(p); break
-        else: out.append(p)
-    if not out: print('EMPTY', n); continue
-    G = unary_union(out).simplify(.7); G = shapely.transform(G, lambda c: np.round(np.column_stack(lonlat(c[:, 0], c[:, 1])), 6)); G = G if G.is_valid else G.buffer(0); tot += m.sum()
-    F.append(dict(type='Feature', properties=dict(block=n), geometry=mapping(G))); print(n, int(m.sum()), len(out), [round(v, 4) for v in G.representative_point().coords[0]], end=' ; ')
-# One dissolved area as well: the line between two พ.3 blocks is not a zone edge. 0.00015 degrees is about 16 m.
-area = unary_union([shapely.geometry.shape(f['geometry']) for f in F]).buffer(.00015, join_style='mitre').buffer(-.00015, join_style='mitre').simplify(.00003)
-area = shapely.transform(area, lambda c: np.round(c, 6))
-json.dump(dict(area=[mapping(p)['coordinates'] for p in area.geoms], blocks=[dict(n=f['properties']['block'], at=f['geometry']['coordinates'] if f['geometry']['type'] == 'MultiPolygon' else [f['geometry']['coordinates']]) for f in F]), open('public/zones.json', 'w'), separators=(',', ':')); print('\nkm2', tot * 13.37 ** 2 / 1e6)
-v = np.asarray(im).copy(); e = (full > 0) & ~ni.binary_erosion(full > 0, iterations=1); e |= (full > 0) & (ni.maximum_filter(full, 3) != ni.minimum_filter(np.where(full > 0, full, 10 ** 6), 3)); v[e] = (0, 0, 0); v[(full > 0) & ~e] = (v[(full > 0) & ~e] * .5 + np.array([0, 90, 0])).astype(np.uint8)
-Image.fromarray(v).save('data/raw/pages/trace.png'); t = Image.fromarray(v)
-t.crop((1680, 2190, 2330, 2760)).resize((1950, 1710), 3).save('data/raw/pages/trace_c.png'); t.crop((1440, 2560, 2200, 3040)).resize((1520, 960), 3).save('data/raw/pages/trace_s.png')

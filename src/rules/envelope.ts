@@ -9,6 +9,7 @@ import { capsule, cutBack, parts, ringArea, segmentDistance, shapeArea, subtract
 import { canalSetback, floorStack, greenStrip, openShare, PLAN, riverSetback, ROAD_TEST, roadSetback, STRIPS, TALL } from './law'
 import { cleanSite, frontage, heightRoads, plotDepthFrom, plotProblem, roadLines, roadOf, sideOf, touchingRoads, type RoadLine } from './site'
 import type { Brief, Cap, ClassId, ClassResult, Site, Study } from './types'
+import { needText, sizeText, USE_NAME, usesText, ZONES, type RoadClass } from './zones'
 
 const MAX_HEIGHT = 500
 
@@ -20,7 +21,7 @@ export const sideSetback = (site: Site, i: number, cls: ClassId, z: number, brie
   const tall = cls === 'tall' ? TALL.edge : 0
   if (side.kind === 'road') {
     const road = roadOf(site, i)!
-    return Math.max(tall, roadSetback(road.width), greenStrip(road, brief.reading))
+    return Math.max(tall, roadSetback(road.width), greenStrip(road, brief.reading), brief.without === 'around' ? 0 : ZONES[brief.zone].around)
   }
   if (side.kind === 'canal') return Math.max(tall, canalSetback(side.width))
   if (side.kind === 'river') return Math.max(tall, riverSetback(z))
@@ -76,33 +77,43 @@ export const nearStation = (site: Site, brief: Brief): boolean =>
   // Unclear whether the whole plot must be inside 500 m. Strict: yes. Looser: any part.
   !!site.station && (brief.reading === 'strict' ? site.station.far : site.station.near) <= PLAN.stationWithin
 
-/** Does the plot pass the plan's test for a "16 m" or "30 m" road (cl. 36)? */
-export const hasListedRoad = (site: Site, width: 16 | 30): boolean =>
+/** Does the plot pass the plan's test for a road of this class (cl. 36)? */
+export const hasListedRoad = (site: Site, width: RoadClass): boolean =>
   touchingRoads(site).some((r) => r.listed && r.width >= width && frontage(site, r.id) >= ROAD_TEST[width].frontage && plotDepthFrom(site, r.id) <= ROAD_TEST[width].within)
 
-/** Ceiling on total floor area from the plan's size rules for each use. */
+/** Largest size of this use the plan allows here, in m² or rooms. 0 = none. */
+export const sizeLimit = (site: Site, brief: Brief): number =>
+  Math.max(0, ...ZONES[brief.zone].uses[brief.use].filter((b) => !b.road || (b.station && nearStation(site, brief)) || hasListedRoad(site, b.road)).map((b) => b.upTo))
+
+/** Ceiling on total floor area from the zone's size rules for each use. */
 const useCap = (site: Site, brief: Brief): Cap | null => {
-  if (brief.without === 'use-size' || nearStation(site, brief) || hasListedRoad(site, 30)) return null
-  const mid = hasListedRoad(site, 16)
-  if (brief.use === 'hotel') {
-    if (mid) return null
-    return { id: 'hotel-rooms', value: PLAN.hotelFreeRooms * brief.hotelAreaPerRoom, why: `Hotels over 80 rooms need a listed road of 16 m or a station. 80 rooms at ${brief.hotelAreaPerRoom} m² each` }
-  }
-  const what = brief.use === 'condo' ? 'Condos' : 'Offices'
-  return mid
-    ? { id: 'size-30', value: PLAN.midSize, why: `${what} over 10,000 m² need a listed road of 30 m or a station within 500 m` }
-    : { id: 'size-16', value: PLAN.freeSize, why: `${what} over 5,000 m² need a listed road of 16 m or a station within 500 m` }
+  const max = sizeLimit(site, brief)
+  if (brief.without === 'use-size' || max === Infinity) return null
+  const name = USE_NAME[brief.use], size = sizeText(brief.use, max), next = ZONES[brief.zone].uses[brief.use].find((b) => b.upTo > max)
+  const why = next ? `${name} over ${size} need ${needText(next)}` : `Zone ${brief.zone} allows ${name.toLowerCase()} up to ${size}`
+  return brief.use === 'hotel' ? { id: 'use-size', value: max * brief.hotelAreaPerRoom, why: `${why}. ${max} rooms at ${brief.hotelAreaPerRoom} m² each` } : { id: 'use-size', value: max, why }
+}
+
+/** Why this use can't be built here at all, or null. */
+const useProblem = (site: Site, brief: Brief): string | null => {
+  if (sizeLimit(site, brief) > 0) return null
+  const z = ZONES[brief.zone], name = USE_NAME[brief.use].toLowerCase(), first = z.uses[brief.use][0]
+  if (first) return `In zone ${z.id}, ${name} need ${needText(first)}. This plot has ${first.station ? 'neither' : 'none'}.`
+  const other = usesText(z).filter((u) => u.text !== 'not allowed').map((u) => `${USE_NAME[u.use]}: ${u.text}.`)
+  return `Zone ${z.id} does not allow ${name}. ${other.length ? other.join(' ') : z.note ?? ''}`.trim()
 }
 
 const studyClass = (site: Site, lines: RoadLine[], brief: Brief, id: ClassId, plotArea: number): ClassResult => {
-  const stack = floorStack(brief.use, id, brief.storey)
+  const stack = floorStack(brief.use, id, brief.storey), zone = ZONES[brief.zone]
   const strips = lines.flatMap((l) => (l.road.strip ? [STRIPS[l.road.strip]] : []))
-  const roofBelow = id === 'tall' ? MAX_HEIGHT : id === 'low9' ? 9.001 : id === 'strip' ? Math.min(...strips.map((s) => s.maxTop)) + 0.001 : TALL.height
+  const own = id === 'tall' ? MAX_HEIGHT : id === 'low9' ? 9.001 : id === 'strip' ? Math.min(...strips.map((s) => s.maxTop)) + 0.001 : TALL.height
+  const roofBelow = zone.maxTop === null || brief.without === 'zone-height' ? own : Math.min(own, zone.maxTop + 0.001)
   const res: ClassResult = { id, blocked: null, stack, roofBelow, slices: [], caps: [], maxFloorArea: 0, maxFootprint: 0, openSpace: 0, volume: 0, tallest: 0 }
 
   let ground: Shape = [site.plot]
   const roads = touchingRoads(site)
   if (id === 'tall') {
+    if (roofBelow < TALL.height) { res.blocked = `Zone ${zone.id} allows walls up to ${zone.maxTop} m tall`; return res }
     const ok = roads.filter((r) => r.width >= TALL.roadWidth && frontage(site, r.id) >= TALL.frontage)
     if (!ok.length) {
       res.blocked = roads.some((r) => r.width >= TALL.roadWidth)
@@ -135,7 +146,9 @@ const studyClass = (site: Site, lines: RoadLine[], brief: Brief, id: ClassId, pl
   res.tallest = bottom
   if (!res.slices.length) { res.blocked = 'The setbacks leave no room on this plot'; return res }
 
-  const caps: Cap[] = brief.without === 'far' ? [] : [{ id: 'far', value: PLAN.far * plotArea, why: 'Floor area may be at most 7 times the plot' }]
+  // MR33 cl. 5 also holds tall buildings to 10 times the plot, in every zone.
+  const far = zone.far ?? (id === 'tall' ? TALL.far : null)
+  const caps: Cap[] = brief.without === 'far' || far === null ? [] : [{ id: 'far', value: far * plotArea, why: `Floor area may be at most ${far} times the plot` }]
   const use = useCap(site, brief)
   if (use) caps.push(use)
   if (id === 'tall') {
@@ -145,19 +158,19 @@ const studyClass = (site: Site, lines: RoadLine[], brief: Brief, id: ClassId, pl
   else caps.push({ id: 'low-size', value: TALL.floorArea - 1, why: 'At 10,000 m² the stricter rules for extra-large buildings begin' })
 
   // Open space and floor area pull against each other: more ground covered means more floor area,
-  // but also less open ground, and the open ground must be 4.5% of the floor area. Find the balance.
+  // but also less open ground, and the open ground must be a set share of the floor area. Find the balance.
   const legal = Math.min(...caps.map((c) => c.value))
   const free = brief.without === 'open'
   const mostGround = free ? plotArea : plotArea * (1 - openShare(brief.use, brief.reading))
   const fits = (g: number) => res.slices.reduce((t, s) => t + Math.min(s.area, g), 0)
-  const allowed = (g: number) => (plotArea - g) / PLAN.openSpaceOfFloorArea
+  const allowed = (g: number) => (zone.open ? (plotArea - g) / zone.open : Infinity)
   let lo = 0, hi = Math.min(mostGround, res.slices[0].area)
   if (!free && fits(hi) > allowed(hi)) for (let i = 0; i < 50; i++) { const m = (lo + hi) / 2; if (fits(m) <= allowed(m)) lo = m; else hi = m }
   const space = fits(hi)
-  caps.push({ id: 'space', value: space, why: id === 'tall' ? 'What fits inside the setbacks and the height rule' : id === 'low' ? 'What fits under 23 m, inside the setbacks and open space rule' : 'What fits inside the setbacks and the height limit' })
+  caps.push({ id: 'space', value: space, why: roofBelow < own ? `What fits under ${zone.maxTop} m, the most zone ${zone.id} allows` : id === 'tall' ? 'What fits inside the setbacks and the height rule' : id === 'low' ? 'What fits under 23 m, inside the setbacks and open space rule' : 'What fits inside the setbacks and the height limit' })
   res.caps = caps.sort((a, b) => a.value - b.value)
   res.maxFloorArea = Math.min(legal, space)
-  res.openSpace = Math.max(PLAN.openSpaceOfFloorArea * res.maxFloorArea, plotArea - mostGround)
+  res.openSpace = Math.max(zone.open * res.maxFloorArea, plotArea - mostGround)
   res.maxFootprint = plotArea - res.openSpace
   return res
 }
@@ -166,7 +179,9 @@ export const study = (input: Site, brief: Brief): Study => {
   const site = cleanSite(input)
   const problem = plotProblem(site)
   const plotArea = Math.abs(ringArea(site.plot))
-  if (problem) return { plotArea: Number.isFinite(plotArea) ? plotArea : 0, problem, classes: [], best: null }
+  if (problem) return { plotArea: Number.isFinite(plotArea) ? plotArea : 0, problem, fix: /road/.test(problem) ? 'site' : 'plot', classes: [], best: null }
+  const no = useProblem(site, brief)
+  if (no) return { plotArea, problem: no, fix: 'site', classes: [], best: null }
   const lines = roadLines(site)
   const ids: ClassId[] = ['low9', 'low', 'tall']
   if (lines.some((l) => l.road.strip) && lines.every((l) => stripOpen(l, 'strip', brief))) ids.unshift('strip')
@@ -174,6 +189,6 @@ export const study = (input: Site, brief: Brief): Study => {
   // On a tie, name the most ordinary building: under 23 m first.
   const order: ClassId[] = ['low', 'tall', 'low9', 'strip']
   const best = classes.filter((c) => !c.blocked).sort((a, b) => order.indexOf(a.id) - order.indexOf(b.id)).reduce<ClassResult | null>((b, c) => (!b || c.maxFloorArea > b.maxFloorArea + 0.5 ? c : b), null)
-  return { plotArea, problem: null, classes, best }
+  return { plotArea, problem: null, fix: null, classes, best }
 }
 

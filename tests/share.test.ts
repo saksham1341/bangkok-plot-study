@@ -20,6 +20,14 @@ describe('share link', () => {
     useStore.getState().place(EXAMPLES[0].corners, { sides: EXAMPLES[0].sides, roads: EXAMPLES[0].roads.map((r) => ({ ...r, name: 'ถนนจันทน์' })) })
     expect(unpack(pack(useStore.getState()))!.more.roads[0].name).toBe('ถนนจันทน์')
   })
+  it('keeps a zone the user chose, and ignores one that does not exist', () => {
+    const st = useStore.getState(), e = EXAMPLES[0]
+    st.place(e.corners, { sides: e.sides, roads: e.roads, zone: 'ย.10' })
+    expect(unpack(pack(useStore.getState()))!.more.zone).toBe('ย.10')
+    st.place(e.corners, { sides: e.sides, roads: e.roads })
+    expect(unpack(pack(useStore.getState()))!.more.zone).toBeNull()
+    expect(unpack(pack({ ...useStore.getState(), zone: 'constructor' as never }))!.more.zone).toBeNull()
+  })
   it('refuses nonsense and tames bad values', () => {
     for (const h of ['', '#', '#abc', '#e30', '#%%%', '#' + btoa('{"v":1}'), '#' + btoa('{"v":1,"p":[[0,0],[1,1],[2,2]],"s":[],"r":[]}')]) expect(unpack(h)).toBeNull()
     const g = unpack(btoa(JSON.stringify({ v: 1, p: [[100.5, 13.7], [100.501, 13.7], [100.5, 13.701]], s: ['rZ', 'c-5'], r: [['A', '<img>', 1e99, 1, 0, 'evil', 'x', 5]], u: 'castle', l: 9, h: 99, a: -1, m: 'x', d: 'blob', t: null })))!

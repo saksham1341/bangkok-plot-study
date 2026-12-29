@@ -5,6 +5,7 @@ import { toLocal, toLonLat } from '../data/project'
 import type { Suggestion } from '../data/suggest'
 import { ringArea, type Pt } from '../rules/geom'
 import type { DesignShape, Reading, Road, Side, Site, Use } from '../rules/types'
+import type { ZoneId } from '../rules/zones'
 
 /** 1 plot, 2 roads and use, 3 designs, 4 rules. */
 export type Step = 1 | 2 | 3 | 4
@@ -29,6 +30,8 @@ export interface State {
   activeCorner: number | null
   station: (NonNullable<Site['station']> & { platform: boolean }) | null
   use: Use
+  /** Zone chosen by the user, or null to take it from the traced map. */
+  zone: ZoneId | null
   reading: Reading
   storey: number | null
   homeSize: number
@@ -67,7 +70,7 @@ const usedRoads = (roads: Road[], sides: Side[]) => roads.filter((r) => sides.so
 
 export const useStore = create<State & Actions>()((set, get) => ({
   step: 1, moved: false, zoomed: false, anchor: { lon: 100.548, lat: 13.722 }, plot: [], sides: [], roads: [], sidesByHand: false, drawing: null, dragging: false, activeSide: null, activeCorner: null,
-  station: null, use: 'condo', reading: 'strict', storey: null, homeSize: 35, hotelAreaPerRoom: 50, design: null, day: 355, hour: 10, rule: null, flight: 0,
+  station: null, use: 'condo', zone: null, reading: 'strict', storey: null, homeSize: 35, hotelAreaPerRoom: 50, design: null, day: 355, hour: 10, rule: null, flight: 0,
   set: (s) => set(s),
   place: (corners, more = {}) => {
     const n = corners.length
@@ -75,10 +78,10 @@ export const useStore = create<State & Actions>()((set, get) => ({
     let plot = corners.map((c) => toLocal(anchor, c[0], c[1]))
     // Given sides belong to the corners as given, so then keep the order. The rules turn it round themselves.
     if (!more.sides && ringArea(plot) < 0) plot = plot.reverse()
-    set((s) => ({ anchor, plot, sides: plot.map(() => N), roads: [], sidesByHand: false, drawing: null, dragging: false, activeSide: null, activeCorner: null, station: null, flight: s.flight + 1, ...more }))
+    set((s) => ({ anchor, plot, sides: plot.map(() => N), roads: [], sidesByHand: false, drawing: null, dragging: false, activeSide: null, activeCorner: null, station: null, zone: null, flight: s.flight + 1, ...more }))
   },
   go: (step) => set({ step, moved: true, rule: null, activeSide: null, activeCorner: null, drawing: null }),
-  clear: () => set((s) => ({ step: 1, moved: true, plot: [], sides: [], roads: [], sidesByHand: false, drawing: null, design: null, rule: null, station: null, activeSide: null, activeCorner: null, flight: s.flight + 1 })),
+  clear: () => set((s) => ({ step: 1, moved: true, plot: [], sides: [], roads: [], sidesByHand: false, drawing: null, design: null, rule: null, station: null, zone: null, activeSide: null, activeCorner: null, flight: s.flight + 1 })),
   startDrawing: () => set({ drawing: [], activeSide: null, activeCorner: null }),
   finishDrawing: () => {
     const { drawing, anchor, place } = get()

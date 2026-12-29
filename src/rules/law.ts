@@ -6,18 +6,16 @@
 import type { ClassId, FloorStack, Reading, Road, StripId, Use } from './types'
 
 export const PLAN = {
-  far: 7, //                Plan cl. 20 (1): floor area up to 7x the plot
-  openSpaceOfFloorArea: 0.045, // Plan cl. 20 (2)
-  plantedShare: 0.5, //     Plan cl. 20 (2)
-  stationWithin: 500, //    Plan cl. 20 (8)-(11), measured as in cl. 37
-  freeSize: 5000, //        Plan cl. 20 (9), (11): any road
-  midSize: 10000, //        Plan cl. 20 (9), (11): needs a 16 m road
-  hotelFreeRooms: 80, //    Plan cl. 20 (8)
+  // Floor area, open space and sizes differ by zone: see zones.ts. These are the same in every zone.
+  plantedShare: 0.5, //     Plan cl. 8 to 32: half of the open space
+  stationWithin: 500, //    Plan cl. 9 to 22, measured as in cl. 37
   greenStrip: 2, //         Plan cl. 40 (1)
 }
 
-/** Plan cl. 36: when a road counts as a "16 m" or "30 m" road. */
+/** Plan cl. 36: when a road counts as a "10 m", "12 m", "16 m" or "30 m" road. */
 export const ROAD_TEST = {
+  10: { frontage: 12, within: 200 },
+  12: { frontage: 12, within: 200 },
   16: { frontage: 16, within: 300 },
   30: { frontage: 30, within: 500 },
 } as const

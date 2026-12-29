@@ -1,14 +1,17 @@
 /** Packs the whole study into the part of the address after #, and reads it back. Nothing is sent to a server. */
 import { toLonLat } from '../data/project'
 import type { Road, Side, StripId } from '../rules/types'
+import { isZone } from '../rules/zones'
 import type { State } from './store'
 
 type Packed = {
   v: 1; p: [number, number][]; s: string[]
   r: [id: string, name: string, width: number, listed: 0 | 1, green: 0 | 1, strip: string, basis: string, note: string][]
   u: string; l: 0 | 1; h: number | null; a: number; m: number; d: string | null; t: [number, number]
+  /** Zone, only if the user chose one. */
+  z?: string
 }
-type Saved = Pick<State, 'use' | 'reading' | 'storey' | 'homeSize' | 'hotelAreaPerRoom' | 'design' | 'day' | 'hour' | 'sides' | 'roads' | 'sidesByHand'>
+type Saved = Pick<State, 'zone' | 'use' | 'reading' | 'storey' | 'homeSize' | 'hotelAreaPerRoom' | 'design' | 'day' | 'hour' | 'sides' | 'roads' | 'sidesByHand'>
 
 export const pack = (s: State): string => {
   const data: Packed = {
@@ -17,7 +20,7 @@ export const pack = (s: State): string => {
     p: s.plot.map((q) => toLonLat(s.anchor, q).map((x) => Math.round(x * 1e7) / 1e7) as [number, number]),
     s: s.sides.map((x) => (x.kind === 'road' ? `r${x.road}` : x.kind === 'canal' ? `c${x.width}` : x.kind === 'river' ? 'w' : 'n')),
     r: s.roads.map((r) => [r.id, r.name, r.width, r.listed ? 1 : 0, r.greenStrip ? 1 : 0, r.strip ?? '', r.basis ?? '', r.note ?? '']),
-    u: s.use, l: s.reading === 'looser' ? 1 : 0, h: s.storey, a: s.homeSize, m: s.hotelAreaPerRoom, d: s.design, t: [s.day, s.hour],
+    u: s.use, l: s.reading === 'looser' ? 1 : 0, h: s.storey, a: s.homeSize, m: s.hotelAreaPerRoom, d: s.design, t: [s.day, s.hour], ...(s.zone ? { z: s.zone } : {}),
   }
   const bytes = new TextEncoder().encode(JSON.stringify(data))
   return btoa(Array.from(bytes, (b) => String.fromCharCode(b)).join('')).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '')
@@ -49,7 +52,7 @@ export const unpack = (hash: string): { corners: [number, number][]; more: Saved
     return {
       corners: d.p.map((c) => [c[0], c[1]]),
       more: {
-        sides, roads, sidesByHand: true, use: oneOf(d.u, ['condo', 'office', 'hotel'] as const, 'condo'), reading: d.l === 1 ? 'looser' : 'strict',
+        sides, roads, sidesByHand: true, zone: isZone(d.z) && d.z !== 'none' ? d.z : null, use: oneOf(d.u, ['condo', 'office', 'hotel'] as const, 'condo'), reading: d.l === 1 ? 'looser' : 'strict',
         storey: d.h === null ? null : num(d.h, 2.6, 6, 3), homeSize: num(d.a, 22, 150, 35), hotelAreaPerRoom: num(d.m, 30, 120, 50),
         design: d.d === null ? null : oneOf(d.d, ['tower', 'slab', 'stepped'] as const, 'tower'), day: num(t[0], 1, 365, 355), hour: num(t[1], 6, 18.5, 10),
       },

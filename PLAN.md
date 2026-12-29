@@ -7,8 +7,8 @@ Status: approved by Saksham, 28 Dec ("Yes, start building"). Written 28 Dec 2026
 A web page where anyone can draw a plot in Bangkok, say which road it faces and what they want to
 build, and at once see what the law allows and three designs that fit, in 3D among the real buildings.
 
-It knows one zone properly: **พ.3**. Anywhere else it still draws the site, but says clearly that the
-zone is one it does not know.
+It covers **every zone of the 2013 city plan** (D15; the first version knew only พ.3). Each place gets the laws we
+know for its zone, and the tool says how sure it is.
 
 ## What people see (three layers)
 
@@ -59,7 +59,7 @@ trust the code that made the design.
 | What | From | Notes |
 |---|---|---|
 | Buildings | Overture Maps, heights from Google and OpenStreetMap | cut into small tiles, loaded near the plot |
-| Zone | official map in the 2013 regulation, p. 101 | we trace the พ.3 areas; warn near edges |
+| Zone | official map in the 2013 regulation, p. 101 | we trace all 26 zone types; warn near edges |
 | Road class | the regulation's own road lists | suggested by name, confirmed by the user |
 | Roads, water, stations | OpenStreetMap | prepared in advance |
 | Drawing map | OpenFreeMap | free, no key |
@@ -83,7 +83,7 @@ After each piece: a short walk-through, because Saksham must be able to explain 
 
 ## Not included
 
-- Any zone other than พ.3, and the draft plan expected in 2027.
+- The draft plan expected in 2027.
 - Building cost (not picked).
 - Gemini features. The code leaves a place for them; nothing shows on screen (D7).
 - Floor area bonuses. The tool mentions they exist but does not add them.

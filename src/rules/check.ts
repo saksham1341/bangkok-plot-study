@@ -7,6 +7,7 @@
  */
 import { ASSUME, canalSetback, greenStrip, openShare, PARKING, PLAN, riverSetback, ROAD_TEST, roadSetback, STRIPS, TALL } from './law'
 import type { Brief, Check, Design, Road, Site } from './types'
+import { ZONES, type RoadClass } from './zones'
 
 type P = [number, number]
 type R = P[]
@@ -104,7 +105,7 @@ const reader = (site: Site) => {
     return Math.min(best, all)
   }
   const deep = (id: string) => Math.max(...site.plot.map((p) => Math.min(...site.plot.map((_, i) => (roadAt(i)?.id === id ? pointLine(p, ...edge(i)) : Infinity)))))
-  const counts = (r: Road, w: 16 | 30) => r.listed && r.width >= w && run(r.id) >= ROAD_TEST[w].frontage && deep(r.id) <= ROAD_TEST[w].within
+  const counts = (r: Road, w: RoadClass) => r.listed && r.width >= w && run(r.id) >= ROAD_TEST[w].frontage && deep(r.id) <= ROAD_TEST[w].within
   return { n, edge, roadAt, stretched, roads, run, counts }
 }
 
@@ -118,7 +119,7 @@ const MM = 0.001, SQ = 0.05
 export const checkDesign = (site: Site, brief: Brief, d: Design): Check[] => {
   const out: Check[] = []
   const add = (id: string, title: string, pass: boolean, have: string, need: string, note?: string) => out.push({ id, title, pass, have, need, note })
-  const s = reader(site)
+  const s = reader(site), zone = ZONES[brief.zone]
   const plot = Math.abs(shoelace(site.plot))
   const floors = d.floors.map((f) => ({ ...f, area: areaOf(f.shape) }))
   const total = floors.reduce((t, f) => t + f.area, 0)
@@ -132,17 +133,19 @@ export const checkDesign = (site: Site, brief: Brief, d: Design): Check[] => {
   if (d.roofRoom && brief.reading === 'strict') layers.push({ z: d.roofRoom.top, shape: [d.roofRoom.ring] })
 
   // 1. Size
-  add('far', 'Floor area ratio', total <= PLAN.far * plot + SQ, `${(total / plot).toFixed(2)} (${f0(total)} m²)`, `at most ${PLAN.far} (${f0(PLAN.far * plot)} m²)`)
+  const far = zone.far === null ? (tall ? TALL.far : Infinity) : zone.far
+  add('far', 'Floor area ratio', total <= far * plot + SQ, `${(total / plot).toFixed(2)} (${f0(total)} m²)`, far === Infinity ? 'no limit known here' : `at most ${far} (${f0(far * plot)} m²)`)
   const near = !!site.station && (brief.reading === 'strict' ? site.station.far : site.station.near) <= PLAN.stationWithin
-  const wide = s.roads.some((r) => s.counts(r, 30)), mid = s.roads.some((r) => s.counts(r, 16))
-  const why = near ? `station within ${PLAN.stationWithin} m` : wide ? 'listed 30 m road' : mid ? 'listed 16 m road' : 'no listed 16 m road, no station'
-  if (brief.use === 'hotel') {
-    const max = near || mid || wide ? Infinity : PLAN.hotelFreeRooms
-    add('use-size', 'Hotel size for this road', d.homes <= max && total <= max * brief.hotelAreaPerRoom + SQ, `${f0(d.homes)} rooms`, max === Infinity ? `no limit (${why})` : `at most ${max} rooms (${why})`)
-  } else {
-    const max = near || wide ? Infinity : mid ? PLAN.midSize : PLAN.freeSize
-    add('use-size', `${brief.use === 'condo' ? 'Condo' : 'Office'} size for this road`, total <= max + SQ, `${f0(total)} m²`, max === Infinity ? `no limit (${why})` : `at most ${f0(max)} m² (${why})`)
+  // Go up the zone's list of sizes until one is not open to this plot.
+  let most = 0, why = 'not allowed in this zone'
+  for (const step of zone.uses[brief.use]) {
+    const road = step.road === 0 ? null : s.roads.find((r) => s.counts(r, step.road as RoadClass))
+    if (step.road !== 0 && !road && !(near && step.station)) continue
+    if (step.upTo > most) { most = step.upTo; why = step.road === 0 ? 'any road' : road ? `listed ${step.road} m road` : `station within ${PLAN.stationWithin} m` }
   }
+  const unit = brief.use === 'hotel' ? 'rooms' : 'm²', fits = brief.use === 'hotel' ? d.homes <= most && total <= most * brief.hotelAreaPerRoom + SQ : total <= most + SQ
+  add('use-size', `${{ condo: 'Condo', office: 'Office', hotel: 'Hotel' }[brief.use]} size for this zone and road`, fits, brief.use === 'hotel' ? `${f0(d.homes)} rooms` : `${f0(total)} m²`, most === Infinity ? `no limit (${why})` : `at most ${f0(most)} ${unit} (${why})`)
+  if (zone.maxTop !== null) add('zone-height', 'Height limit of the zone', roof <= zone.maxTop + 2 * MM, `${f1(roof)} m`, `at most ${zone.maxTop} m to the top of the walls`)
   add('class', 'Right set of rules used', tall === (d.cls === 'tall') && (d.cls !== 'low9' || roof <= 9.0011), tall ? `${f1(roof)} m and ${f0(total)} m²: tall building rules` : `${f1(roof)} m and ${f0(total)} m²: ordinary rules`, 'tall rules from 23 m or 10,000 m²')
   add('stands', 'Every floor stands on the one below', float < SQ, float < SQ ? 'yes' : `${f1(float)} m² hangs over`, 'no overhang')
 
@@ -166,6 +169,13 @@ export const checkDesign = (site: Site, brief: Brief, d: Design): Check[] => {
   if (hasN) add('neighbour', "Distance to the neighbours' land", nb.slack >= -MM, `${f1(nb.have)} m at the tightest`, `at least ${f1(nb.need)} m`)
   add('road-setback', 'Distance to the road', rd.slack >= -MM, `${f1(rd.have)} m at the tightest`, `at least ${f1(rd.need)} m`)
   if (hasW) add('water', 'Distance to the water', water.slack >= -MM, `${f1(water.have)} m at the tightest`, `at least ${f1(water.need)} m`)
+
+  if (zone.around) {
+    const outer = foot.filter((r) => shoelace(r) > 0)
+    // Every building needs its own clear ground, so two of them stand twice as far apart.
+    const edge = Math.min(...site.plot.map((_, i) => gap(floors[0].shape, ...s.edge(i)))), between = Math.min(Infinity, ...outer.flatMap((r, i) => outer.slice(i + 1).map((q) => apart([r], [q])))) / 2
+    add('around', 'Clear ground round the building', Math.min(edge, between) >= zone.around - MM, `${f1(Math.min(edge, between))} m at the tightest`, `at least ${zone.around} m on every side`)
+  }
 
   // 3. Height against road width: every corner of every floor
   const measured = heightRoadsFor(site, s, foot)
@@ -194,7 +204,7 @@ export const checkDesign = (site: Site, brief: Brief, d: Design): Check[] => {
 
   // 5. Open and planted ground
   const covered = areaOf(foot), open = plot - covered
-  const need = Math.max(openShare(brief.use, brief.reading) * plot, PLAN.openSpaceOfFloorArea * total)
+  const need = Math.max(openShare(brief.use, brief.reading) * plot, zone.open * total)
   add('open', 'Open space', open >= need - SQ, `${f0(open)} m² (${Math.round((100 * open) / plot)}% of the plot)`, `at least ${f0(need)} m²`)
   const plantNeed = PLAN.plantedShare * (brief.reading === 'strict' ? open : need), planted = areaOf(d.planting)
   const clash = overlap(d.planting, foot) + (d.fireRoad.length ? overlap(d.planting, d.fireRoad) : 0) + (d.drive ? overlap(d.planting, [d.drive]) : 0) + outside(d.planting, [site.plot])

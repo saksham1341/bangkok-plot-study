@@ -83,7 +83,9 @@ h1 { font-size: 17px; font-weight: 600; white-space: nowrap; } h1 span { font-we
 .live .stop { color: var(--red); }
 .size strong { font-size: 26px; font-weight: 600; letter-spacing: -0.01em; margin-right: 6px; } .size { color: var(--soft); } .size strong { color: var(--ink); }
 .examples { display: grid; gap: 8px; } .examples button { width: 100%; text-align: left; display: grid; gap: 1px; padding: 10px 12px; border-radius: 8px; } .examples span { font-size: 12.5px; color: var(--soft); }
-.key { font-size: 12.5px; color: var(--soft); display: flex; align-items: center; gap: 8px; } .key i { width: 16px; height: 12px; background: #eec0c6; border: 1px dashed #d1495b; flex: none; }
+.key { font-size: 12.5px; color: var(--soft); display: flex; flex-wrap: wrap; gap: 4px 14px; list-style: none; margin: 0; padding: 0; } .key li { display: flex; align-items: center; gap: 4px; } .key i { width: 12px; height: 12px; border-radius: 2px; opacity: .75; flex: none; }
+.zone-box { display: grid; gap: 8px; } .zone-box .pick { display: flex; align-items: center; gap: 10px; font-size: 13px; color: var(--soft); } .zone-box select { flex: 1; min-width: 0; }
+.allows { margin: 6px 0 0; display: grid; gap: 4px; font-size: 13px; } .allows div { display: grid; grid-template-columns: 84px 1fr; gap: 8px; } .allows dt { color: var(--soft); font-size: 13px; } .allows dd { margin: 0; font-size: 13px; font-weight: 400; line-height: 1.4; }
 .problem { display: grid; gap: 8px; justify-items: start; }
 .verdict { font-size: 15px; font-weight: 600; color: var(--green); } .verdict[data-pass='false'] { color: var(--red); } .checklist .soft { margin-top: 2px; }
 summary small { font-weight: 400; color: var(--soft); margin-left: 6px; } details > .link { margin-bottom: 8px; }

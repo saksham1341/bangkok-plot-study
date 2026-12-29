@@ -31,7 +31,8 @@ const opened = readLink()
 
 export const App = () => {
   const s = useStore()
-  const [zones, setZones] = useState<Zones | null>(null)
+  // undefined = still loading, null = could not be loaded
+  const [zones, setZones] = useState<Zones | null | undefined>(undefined)
   const [stations, setStations] = useState<Station[]>([])
   const [envelope, setEnvelope] = useState(true)
   const [building, setBuilding] = useState(true)
@@ -70,12 +71,13 @@ export const App = () => {
     st.applySuggestion(suggest(st.plot, tiles))
   }, [])
 
-  const brief: Brief = useMemo(() => ({ use: s.use, reading: s.reading, storey: s.storey, homeSize: s.homeSize, hotelAreaPerRoom: s.hotelAreaPerRoom }), [s.use, s.reading, s.storey, s.homeSize, s.hotelAreaPerRoom])
+  const zone = useMemo(() => (zones && s.plot.length >= 3 ? zoneStatus(zones, s.anchor, s.plot) : null), [zones, s.anchor, s.plot])
+  const zoneId = s.zone ?? zone?.id ?? 'none', waiting = zones === undefined && !s.zone
+  const brief: Brief = useMemo(() => ({ zone: zoneId, use: s.use, reading: s.reading, storey: s.storey, homeSize: s.homeSize, hotelAreaPerRoom: s.hotelAreaPerRoom }), [zoneId, s.use, s.reading, s.storey, s.homeSize, s.hotelAreaPerRoom])
   const site: Site = useMemo(() => ({ plot: s.plot, sides: s.sides, roads: s.roads, station: s.station }), [s.plot, s.sides, s.roads, s.station])
   const result = useMemo(() => study(site, brief), [site, brief])
-  const zone = useMemo(() => (zones && s.plot.length >= 3 ? zoneStatus(zones, s.anchor, s.plot) : null), [zones, s.anchor, s.plot])
-  const drawnZones = useMemo(() => zones && zoneFeatures(zones), [zones])
-  const { proposals, fresh } = useDesigns(site, brief, !result.problem)
+  const drawnZones = useMemo(() => (zones ? zoneFeatures(zones) : null), [zones])
+  const { proposals, fresh } = useDesigns(site, brief, !result.problem && !waiting)
 
   // Show the picked design, or the best other one if that shape does not fit here.
   const picked = proposals.find((p) => p.shape === s.design && p.design) ?? proposals.filter((p) => p.design).reduce<Proposal | null>((a, b) => (!a || b.design!.floorArea > a.design!.floorArea * 1.02 ? b : a), null)
@@ -95,7 +97,7 @@ export const App = () => {
   const swap = <button className="swap" onClick={() => setSwapped(!swapped)}>{mapBig ? 'Enlarge 3D' : 'Enlarge map'}</button>
 
   return (
-    <div className="app" data-step={s.step} data-stale={(!!result.best && !fresh) || undefined}>
+    <div className="app" data-step={s.step} data-stale={(waiting || (!!result.best && !fresh)) || undefined}>
       <header>
         <h1>Plot study <span>Bangkok</span></h1>
         <StepBar ready={ready} />
@@ -111,7 +113,7 @@ export const App = () => {
         </div>
         {has && (
           <footer>
-            {s.step !== 3 && <Live study={result} zone={zone} />}
+            {s.step !== 3 && <Live study={result} />}
             <div className="buttons">
               {s.step > 1 && <button onClick={() => s.go((s.step - 1) as Step)}>Back</button>}
               {s.step < 4 && <button className="primary" disabled={!ready} onClick={() => s.go((s.step + 1) as Step)}>Next: {STEPS[(s.step + 1) as Step]}</button>}

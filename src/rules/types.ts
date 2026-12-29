@@ -1,4 +1,5 @@
 import type { Pt, Ring, Shape } from './geom'
+import type { ZoneId } from './zones'
 
 export type Use = 'condo' | 'office' | 'hotel'
 /** Where the law can be read two ways: strict (default) or looser. See DECISIONS.md, D4. */
@@ -40,6 +41,8 @@ export interface Site {
 
 export interface Brief {
   use: Use
+  /** City plan zone, from our traced map or chosen by the user. */
+  zone: ZoneId
   reading: Reading
   /** Floor-to-floor height of a typical floor. Null = the usual value for the use and building class. */
   storey: number | null
@@ -89,6 +92,8 @@ export interface Study {
   plotArea: number
   /** Problems that stop the study, in plain words. */
   problem: string | null
+  /** Where to fix it: the outline in step 1, or the roads, use and zone in step 2. */
+  fix: 'plot' | 'site' | null
   classes: ClassResult[]
   best: ClassResult | null
 }

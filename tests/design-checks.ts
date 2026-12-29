@@ -5,7 +5,7 @@ import { makeDesign, SHAPES } from '../src/rules/design'
 import { study } from '../src/rules/envelope'
 import { isSimple } from '../src/rules/geom'
 import type { Reading, Use } from '../src/rules/types'
-import { brief, seeded } from './helpers'
+import { brief, randomZone, seeded } from './helpers'
 import { randomSite } from './random'
 
 const uses: Use[] = ['condo', 'office', 'hotel']
@@ -18,7 +18,8 @@ export const designBatch = (batch: number, count: number, scale = 1) =>
       if (scale !== 1) s.plot = s.plot.map(([x, y]) => [x * scale, y * scale])
       if (!isSimple(s.plot)) continue
       const reading: Reading = r() < 0.5 ? 'strict' : 'looser'
-      const b = brief({ use: uses[k % 3], reading, homeSize: 25 + r() * 60 })
+      const zone = randomZone(seed)
+      const b = brief({ zone, use: uses[k % 3], reading, homeSize: 25 + r() * 60 })
       const st = study(s, b)
       if (st.problem || !st.best) continue
       for (const shape of SHAPES) {
@@ -27,7 +28,7 @@ export const designBatch = (batch: number, count: number, scale = 1) =>
         times.push(performance.now() - t);
         if (!d) continue
         made++
-        for (const c of checkDesign(s, b, d)) if (!c.pass) bad.push(`${seed} ${b.use} ${reading} ${shape} ${d.cls} ${c.id}: ${c.have}; ${c.need}`)
+        for (const c of checkDesign(s, b, d)) if (!c.pass) bad.push(`${seed} ${b.use} ${zone} ${shape} ${d.cls} ${c.id}: ${c.have}; ${c.need}`)
         if (Math.abs(d.floors.reduce((t, f) => t + areaOf(f.shape), 0) - d.floorArea) > 0.01 * d.floors.length) bad.push(`${seed} ${shape} areas do not add up`)
         if (d.floorArea > st.classes.find((c) => c.id === d.cls)!.maxFloorArea + 0.5) bad.push(`${seed} ${shape} ${d.cls} more than the limit: ${d.floorArea}`)
       }
