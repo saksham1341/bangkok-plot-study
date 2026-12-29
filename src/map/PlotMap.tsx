@@ -6,7 +6,8 @@ import workerUrl from 'maplibre-gl/dist/maplibre-gl-worker.mjs?worker&url'
 import { useEffect, useRef, useState } from 'react'
 import { useStore } from '../app/store'
 import { toLocal, toLonLat } from '../data/project'
-import type { Pt } from '../rules/geom'
+import type { Pt, Shape } from '../rules/geom'
+import { parts } from '../rules/geom'
 
 setWorkerUrl(workerUrl)
 
@@ -18,7 +19,11 @@ type F = Feature
 const CLOSE = 14.5
 const START = { center: [100.548, 13.722] as [number, number], zoom: 12.4 }
 
-export const PlotMap = ({ zones, small }: { zones: FeatureCollection | null; small: boolean }) => {
+/** Lets the labels ask where a point is on the map. */
+export const mapRef: { current: MapGL | null; onMove: (() => void) | null } = { current: null, onMove: null }
+
+/** `footprint` is the design's outline; `safe` the pixels covered by the bars at the top and bottom. */
+export const PlotMap = ({ zones, active, footprint, safe }: { zones: FeatureCollection | null; active: boolean; footprint: Shape; safe: { top: number; bottom: number } }) => {
   const host = useRef<HTMLDivElement>(null)
   const map = useRef<MapGL | null>(null)
   const [ready, setReady] = useState(false)
@@ -31,20 +36,22 @@ export const PlotMap = ({ zones, small }: { zones: FeatureCollection | null; sma
       container: host.current!, style: 'https://tiles.openfreemap.org/styles/positron', ...(at.plot.length ? { center: [at.anchor.lon, at.anchor.lat] as [number, number], zoom: 16.4 } : START),
       minZoom: 9.5, maxZoom: 20, maxBounds: [[100.1, 13.35], [101.1, 14.1]], attributionControl: false, dragRotate: false, pitchWithRotate: false, touchPitch: false, doubleClickZoom: false,
     })
-    map.current = m
+    map.current = mapRef.current = m
+    m.on('move', () => mapRef.onMove?.())
     m.touchZoomRotate.disableRotation()
-    m.addControl(new NavigationControl({ showCompass: false }), 'top-right')
+    m.addControl(new NavigationControl({ showCompass: false }), 'bottom-right')
     m.addControl(new AttributionControl({ compact: true }), 'bottom-left')
     m.on('zoom', () => { const z = m.getZoom() >= CLOSE; if (z !== useStore.getState().zoomed) useStore.getState().set({ zoomed: z }) })
     m.on('error', () => { if (!m.isStyleLoaded()) setFailed(true) })
     // Not 'load': that waits for every background tile, and the plot should show at once.
     m.once('style.load', () => {
       const src = (id: string) => m.addSource(id, { type: 'geojson', data: empty })
-      ;['zones', 'plot', 'sides', 'corners', 'draw'].forEach(src)
+      ;['zones', 'plot', 'design', 'sides', 'corners', 'draw'].forEach(src)
       m.addLayer({ id: 'zones', type: 'fill', source: 'zones', paint: { 'fill-color': ['get', 'c'], 'fill-opacity': ['interpolate', ['linear'], ['zoom'], 10, 0.38, 13, 0.26, 16, 0.12] } })
       m.addLayer({ id: 'zones-line', type: 'line', source: 'zones', paint: { 'line-color': ['get', 'c'], 'line-opacity': 0.7, 'line-width': 1.2, 'line-dasharray': [3, 2] } })
       m.addLayer({ id: 'zones-name', type: 'symbol', source: 'zones', minzoom: 11.5, layout: { 'text-field': ['get', 'z'], 'text-font': ['Noto Sans Bold'], 'text-size': 13, 'text-padding': 12 }, paint: { 'text-color': '#1c3331', 'text-halo-color': '#ffffff', 'text-halo-width': 1.6 } })
       m.addLayer({ id: 'plot', type: 'fill', source: 'plot', paint: { 'fill-color': '#f2a33a', 'fill-opacity': 0.28 } })
+      m.addLayer({ id: 'design', type: 'fill', source: 'design', paint: { 'fill-color': '#0f5c5c', 'fill-opacity': 0.55 } })
       m.addLayer({ id: 'sides-hit', type: 'line', source: 'sides', paint: { 'line-width': 18, 'line-opacity': 0 } })
       m.addLayer({ id: 'sides', type: 'line', source: 'sides', layout: { 'line-cap': 'round' }, paint: { 'line-color': ['get', 'c'], 'line-width': ['case', ['get', 'on'], 7, 3.5] } })
       m.addLayer({ id: 'draw', type: 'line', source: 'draw', filter: ['==', '$type', 'LineString'], paint: { 'line-color': '#0f5c5c', 'line-width': 2.5, 'line-dasharray': [2, 1.4] } })
@@ -127,7 +134,7 @@ export const PlotMap = ({ zones, small }: { zones: FeatureCollection | null; sma
     const key = (e: KeyboardEvent) => {
       const st = useStore.getState()
       if (e.target instanceof HTMLInputElement || e.target instanceof HTMLSelectElement) return
-      if (e.key === 'Escape') st.set({ drawing: null, activeSide: null, activeCorner: null })
+      if (e.key === 'Escape') st.set({ drawing: null, activeSide: null, activeCorner: null, open: null, rule: null })
       if (e.key === 'Enter' && st.drawing) st.finishDrawing()
       if ((e.key === 'Backspace' || e.key === 'Delete') && st.drawing) st.set({ drawing: st.drawing.slice(0, -1) })
       else if ((e.key === 'Backspace' || e.key === 'Delete') && st.activeCorner !== null) st.removeCorner(st.activeCorner)
@@ -135,13 +142,13 @@ export const PlotMap = ({ zones, small }: { zones: FeatureCollection | null; sma
     window.addEventListener('keydown', key)
     const ro = new ResizeObserver(() => m.resize())
     ro.observe(host.current!)
-    return () => { window.removeEventListener('keydown', key); ro.disconnect(); m.remove(); map.current = null }
+    return () => { window.removeEventListener('keydown', key); ro.disconnect(); m.remove(); map.current = mapRef.current = null }
   }, [])
 
   // Show the current plot.
   useEffect(() => {
     const m = map.current
-    if (!ready || !m) return
+    if (!ready || !m || !active) return
     const ll = (p: Pt) => toLonLat(s.anchor, p)
     const n = s.plot.length, show = n >= 3 && !s.drawing
     const set = (id: string, features: F[]) => (m.getSource(id) as GeoJSONSource).setData({ type: 'FeatureCollection', features })
@@ -156,28 +163,20 @@ export const PlotMap = ({ zones, small }: { zones: FeatureCollection | null; sma
     }) : [])
     if (!s.drawing) (m.getSource('draw') as GeoJSONSource).setData(empty)
     else drawLine(m, s.drawing, s.drawing.length)
-  }, [ready, s.anchor, s.plot, s.sides, s.activeSide, s.activeCorner, s.drawing])
+    set('design', show && !s.dragging ? parts(footprint).map((rings): F => ({ type: 'Feature', properties: {}, geometry: { type: 'Polygon', coordinates: rings.map((r) => [...r, r[0]].map(ll)) } })) : [])
+  }, [ready, active, footprint, s.dragging, s.anchor, s.plot, s.sides, s.activeSide, s.activeCorner, s.drawing])
 
   useEffect(() => { if (ready && zones) (map.current!.getSource('zones') as GeoJSONSource).setData(zones) }, [ready, zones])
 
-  // On the small map: small dots, and none for adding corners.
-  useEffect(() => {
-    const m = map.current
-    if (!ready || !m) return
-    m.setLayoutProperty('mids', 'visibility', small ? 'none' : 'visible')
-    m.setPaintProperty('corners', 'circle-radius', small ? 4 : ['case', ['get', 'on'], 8, ['get', 'many'], 3, 6.5])
-    m.setPaintProperty('corners', 'circle-stroke-width', small ? 1.5 : 2.5)
-  }, [ready, small])
-
-  // Centre on the plot when a new one is loaded, or when the map grows or shrinks.
+  // Centre on the plot when a new one is loaded, or when the map comes up.
   useEffect(() => {
     const m = map.current, st = useStore.getState()
     if (!ready || !m) return
     m.resize()
     if (st.plot.length < 3) return void (st.flight && m.flyTo({ ...START, duration: 800 }))
     const c = st.plot.map((p) => toLonLat(st.anchor, p)), x = c.map((p) => p[0]), y = c.map((p) => p[1])
-    m.fitBounds([[Math.min(...x), Math.min(...y)], [Math.max(...x), Math.max(...y)]], { padding: room(m, small), maxZoom: 18, duration: small ? 0 : 600 })
-  }, [ready, s.flight, small])
+    m.fitBounds([[Math.min(...x), Math.min(...y)], [Math.max(...x), Math.max(...y)]], { padding: room(m, safe), maxZoom: 18, duration: active ? 600 : 0 })
+  }, [ready, s.flight, active])
 
   return (
     <div className="map" ref={host} role="application" aria-label="Map for drawing the plot">
@@ -186,12 +185,10 @@ export const PlotMap = ({ zones, small }: { zones: FeatureCollection | null; sma
   )
 }
 
-/** Space to leave round the plot. On the large map the 3D view sits in the bottom right corner. */
-const room = (m: MapGL, small: boolean) => {
-  const { clientWidth: w, clientHeight: h } = m.getContainer()
-  if (small) return { top: 38, bottom: 14, left: 18, right: 18 }
-  const p = Math.min(100, h * 0.17)
-  return { top: p, bottom: p, left: Math.min(p, w * 0.1), right: Math.max(w * 0.34, 130) }
+/** Space to leave round the plot, for the bars above and below and the labels beside it. */
+const room = (m: MapGL, safe: { top: number; bottom: number }) => {
+  const { clientWidth: w, clientHeight: h } = m.getContainer(), side = Math.min(320, w * 0.24), spare = Math.max(0, h - safe.top - safe.bottom)
+  return { top: safe.top + spare * 0.28, bottom: safe.bottom + spare * 0.1, left: side, right: side }
 }
 
 const drawLine = (m: MapGL, pts: Pt[], placed: number) => {

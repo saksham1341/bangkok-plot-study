@@ -1,5 +1,5 @@
 /** The four steps, in the order a developer thinks: which land, what on it, what fits, and why. */
-import { useEffect, useRef } from 'react'
+import { useEffect, useRef, type ReactNode } from 'react'
 import { useStore, type Step } from './store'
 
 export const STEPS: Record<Step, string> = { 1: 'Plot', 2: 'Roads and use', 3: 'Designs', 4: 'Rules' }
@@ -20,9 +20,15 @@ export const StepBar = ({ ready }: { ready: boolean }) => {
   )
 }
 
-/** A step's title. It takes the focus when the step changes, so keyboards and screen readers start at the top. */
-export const Title = ({ children }: { children: string }) => {
-  const el = useRef<HTMLHeadingElement>(null), moved = useStore((s) => s.moved)
-  useEffect(() => { if (moved) el.current?.focus({ preventScroll: true }) }, [])
-  return <h2 className="title" ref={el} tabIndex={-1}>{children}</h2>
+/** The one line at the top that says what to do now. It takes the focus when the step changes, so keyboards and screen readers start there. */
+export const Ask = ({ title, text, bad, fix }: { title: string; text?: ReactNode; bad?: string | null; fix?: { label: string; step: Step } | null }) => {
+  const el = useRef<HTMLHeadingElement>(null), { moved, step, go } = useStore()
+  useEffect(() => { if (moved) el.current?.focus({ preventScroll: true }) }, [step])
+  return (
+    <div className="ask" data-bad={bad ? true : undefined}>
+      <h2 className="title" ref={el} tabIndex={-1}>{title}</h2>
+      {bad ? <p className="problem" role="alert">{bad}</p> : text && <p>{text}</p>}
+      {fix && <button onClick={() => go(fix.step)}>{fix.label}</button>}
+    </div>
+  )
 }

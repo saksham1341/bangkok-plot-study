@@ -51,6 +51,13 @@ export class SiteScene {
     ghostLine: new THREE.LineBasicMaterial({ color: 0xd1495b, transparent: true, opacity: 0.75 }),
     lit: new THREE.MeshBasicMaterial({ color: 0xf2a33a, transparent: true, opacity: 0.6, depthTest: false }),
   }
+  /** Called after each drawn frame, so the labels can follow the view. */
+  onFrame: (() => void) | null = null
+  /** False while the flat map is shown: nothing is drawn then. */
+  private active = true
+  /** Pixels covered by the bars at the top and bottom. */
+  private safe = { top: 0, bottom: 0 }
+  private ray = new THREE.Raycaster()
   /** Milliseconds spent on recent frames, for the speed check. */
   frames: number[] = []
 
@@ -97,7 +104,8 @@ export class SiteScene {
     const w = this.host.clientWidth || 1, h = this.host.clientHeight || 1
     this.renderer.setSize(w, h)
     this.camera.aspect = w / h
-    this.camera.updateProjectionMatrix()
+    // Shift the picture so its middle is the middle of the free space between the bars.
+    this.camera.setViewOffset(w, h, 0, (this.safe.bottom - this.safe.top) / 2, w, h)
     this.dirty = true
   }
   private loop = () => {
@@ -112,14 +120,41 @@ export class SiteScene {
       this.dirty = true
     }
     this.controls.update()
-    if (!this.dirty) return
+    if (!this.dirty || !this.active) return
     this.dirty = false
     const t = performance.now()
     this.renderer.render(this.scene, this.camera)
     this.frames.push(performance.now() - t)
     if (this.frames.length > 240) this.frames.shift()
+    this.onFrame?.()
   }
   redraw(shadows = false) { if (shadows) this.renderer.shadowMap.needsUpdate = true; this.dirty = true }
+
+  setActive(on: boolean) { this.active = on; this.dirty = true }
+  setSafe(top: number, bottom: number) { if (this.safe.top !== top || this.safe.bottom !== bottom) { this.safe = { top, bottom }; this.resize() } }
+
+  /** Where a point lands on the screen, in pixels from the top left of the view. Null if it is behind the viewer. */
+  project(x: number, y: number, z: number): Pt | null {
+    const v = new THREE.Vector3(x, z, -y).project(this.camera)
+    return v.z > 1 ? null : [((v.x + 1) / 2) * this.host.clientWidth, ((1 - v.y) / 2) * this.host.clientHeight]
+  }
+  private aim(clientX: number, clientY: number) {
+    const b = this.renderer.domElement.getBoundingClientRect()
+    this.ray.setFromCamera(new THREE.Vector2(((clientX - b.left) / b.width) * 2 - 1, 1 - ((clientY - b.top) / b.height) * 2), this.camera)
+  }
+  /** The point on the ground under the pointer, or null above the horizon or very far away. */
+  ground(clientX: number, clientY: number): Pt | null {
+    this.aim(clientX, clientY)
+    const v = this.ray.ray.intersectPlane(new THREE.Plane(new THREE.Vector3(0, 1, 0), 0), new THREE.Vector3())
+    return v && v.distanceTo(this.controls.target) < 1500 ? [v.x, -v.z] : null
+  }
+  /** The part of the design under the pointer. */
+  partAt(clientX: number, clientY: number): string | null {
+    this.aim(clientX, clientY)
+    return this.ray.intersectObjects(this.design.children.filter((o) => !(o instanceof THREE.InstancedMesh)), false)[0]?.object.name ?? null
+  }
+  /** Which way the viewer looks, in radians, so that arrow keys can move things the way they appear. */
+  heading() { return this.controls.getAzimuthalAngle() }
 
   /** Sun direction: degrees clockwise from north, and degrees above the horizon. */
   setSun(azimuth: number, altitude: number) {
@@ -145,7 +180,8 @@ export class SiteScene {
     const h = Math.min(height, 200), radius = Math.hypot(x1 - x0, y1 - y0, h) / 2 + 12
     const b = new THREE.Vector3((x0 + x1) / 2, h * 0.42, -(y0 + y1) / 2)
     // Far enough for a ball around the plot and building to fit the narrower way of the view.
-    const half = Math.atan(Math.tan((this.camera.fov * Math.PI) / 360) * Math.min(1, this.camera.aspect))
+    const tall = this.host.clientHeight || 1, free = Math.max(0.35, (tall - this.safe.top - this.safe.bottom) / tall)
+    const half = Math.atan(Math.tan((this.camera.fov * Math.PI) / 360) * Math.min(free, this.camera.aspect * (this.host.clientWidth < 760 ? 1.05 : 0.8)))
     const to = b.clone().add(new THREE.Vector3(0.62, 0.46, 0.78).normalize().multiplyScalar((radius / Math.sin(half)) * 0.95))
     if (instant) { this.camera.position.copy(to); this.controls.target.copy(b); this.dirty = true } else this.flight = { t: 0, from: this.camera.position.clone(), to, a: this.controls.target.clone(), b }
   }
@@ -188,8 +224,9 @@ export class SiteScene {
     this.redraw()
   }
 
-  /** Light up the parts of the design a rule is about. */
-  light(names: string[]) {
+  /** Light up the parts of the design a rule or label is about. */
+  light(names: string[], soft = false) {
+    this.mats.lit.opacity = soft ? 0.28 : 0.6
     this.lit.clear()
     this.design.children.forEach((o) => { if (o instanceof THREE.Mesh && !(o instanceof THREE.InstancedMesh) && names.includes(o.name)) this.lit.add(new THREE.Mesh(o.geometry, this.mats.lit)) })
     this.redraw()

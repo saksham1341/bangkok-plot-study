@@ -9,7 +9,7 @@ Facts only: what broke, what the AI got wrong, how it was found, what the tool c
 | Work on it | `pnpm exec vite --port 5199` |
 | Finished build | `pnpm exec vite build`, then `pnpm exec vite preview --port 5198` |
 | All rule tests (about 30 s, or over a minute if the computer is busy) | `pnpm exec vitest run` |
-| Browser tests, with the finished build running | `node tests/browser.mjs`, `node tests/flow.mjs`, `node tests/early.mjs`, `node tests/drag.mjs`, `node tests/examples.mjs` (photographs every design; set `URL0` to `http://localhost:5198/`), `node tests/break-it.mjs` (set `PART` to `plots`, `hands` or `phone`), `node tests/zones.mjs` (one plot in each zone; set `PART` to `0` or `1`), `node tests/pick-zone.mjs` |
+| Browser tests, with the finished build running on port 5198 | `node tests/flow.mjs` and `node tests/view.mjs` (set `ONLY` to `laptop` or `phone`), `node tests/break-it.mjs` (set `PART` to `plots`, `hands` or `screens`), `node tests/zones.mjs` (set `PART` to `0` or `1`), `node tests/examples.mjs`, `node tests/pick-zone.mjs`, `node tests/early.mjs` (speed) |
 | Trace the zone map again (about 1 min; needs the scan in `sources/`) | see the top of `data/trace_all_zones.py` |
 | Hosting trial, after a build (starts its own server) | `node tests/hosted.mjs` |
 
@@ -43,10 +43,14 @@ Facts only: what broke, what the AI got wrong, how it was found, what the tool c
 | Two zone labels, พ.4-5 and พ.5-5, were read the wrong way round, which put Wongwian Yai in the wrong zone. | A second check against the written descriptions |
 | A street name printed in brown was read as a strip of zone ย.9, and a 130 m block (ย.5-2) was dropped as print noise. | Listing every small patch on the finished map |
 | Big road junctions came out as "no zone". | Looking at the map in the tool |
+| The four-step version still kept its numbers in a side panel, away from the building they describe. | Saksham, using it |
+| A new map layer had the same name as one in the background map. The page then said the map had not loaded, and on a phone that message covered a button. | Screenshots of the new layout |
+| Labels could overlap when the view was moved low on the screen. | 4,500 random label layouts |
+| On a phone, a dot between two close corners could not be grabbed. | Dragging it in the phone test |
 
 ## Tests, last run 29 Dec
 
-- 157 automated tests pass.
+- 161 automated tests pass.
 - The limits of all 26 zones were read twice from the regulation, the second time without seeing the first reading. A test compares the two. They agree on every limit.
 - Half of the random plots are in พ.3, the rest in other zones or none.
 - Browser: a condo and an office on one plot in each of the 26 zones. No failed checks, no page errors.
@@ -55,11 +59,16 @@ Facts only: what broke, what the AI got wrong, how it was found, what the tool c
 - The checker shares the numbers in the law with the design code, but no geometry code. A wrong number in `law.ts` would fool both. The hand-worked tests are the guard against that.
 - 17 tests damage a good design on purpose, or check the area maths, to show the checker notices.
 - One test reads the real map tiles near the Rama III example and checks that every river, pond and park outline is drawn in full.
-- Browser: every design of the three examples, 27 odd plots and bad links, bad road widths, 40 fast clicks, 24 fast step changes, 12 fast site changes, five screen sizes, and the four steps from an empty map to the rules. No page errors.
-- Speed on this laptop (AMD built-in graphics, Edge without a window): 69 frames a second while dragging the plot on the large map, 89 while dragging a corner, 90 while turning the view. Slowest single frame: 123 ms. Measured before the last design changes; a rerun while another program filled the processor gave 55, 90 and 90. First page about 2 s after opening, from this computer, not over the internet.
-- Hosting trial on this computer, copying how Cloudflare says it serves files, with a slowed connection: a shared link shows its designs after about 1.6 s at 40 Mbit and 2.3 s at 10 Mbit. The first visit loads about 1.1 MB, plus the background map. Not yet measured on the real site.
+- Browser, after the move to labels on the view: every design of the three examples, 28 odd plots and bad links in every step, bad road widths, 87 fast clicks, 9 fast site changes, every rule opened, six more screen sizes from 320 to 1920 pixels wide, corners dragged in 3D by mouse, finger and keys, and the view turned 72 times. No page errors, no labels on top of each other.
+- Speed on this laptop (AMD built-in graphics, Edge without a window): turning the 3D view, typical frame 11 ms, worst 13 ms. Dragging a corner in 3D with the building updating, typical frame 2.5 ms, slowest 5% over 39 ms, worst 45 ms.
+- Hosting trial on this computer, copying how Cloudflare says it serves files, with a slowed connection: a shared link shows its designs after about 0.6 s at 40 Mbit and 1 s at 10 Mbit. The first visit loads about 1.1 MB, plus the background map. Not yet measured on the real site.
 
 ## Known limits
+
+Screen
+- Plots with more than 40 corners have no handles in 3D or dots for their sides. Reshape them on the flat map.
+- The whole plot can be moved on the flat map, not in 3D.
+- There is no search box for finding a place on the map.
 
 Law
 - Condos, offices and hotels in the 26 zones of the 2013 plan. A new plan is expected in 2027. Houses, shops, factories and other uses are not covered.

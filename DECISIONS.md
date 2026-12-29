@@ -119,7 +119,8 @@ be public.
 Note from the AI (29 Dec): the assignment asks for a public code link, so the code has to be public either
 way. That was the drawback given above for GitHub Pages. The choice stands unless Saksham changes it.
 
-Still open: the public name, and whether the look is right.
+**Public name: `bangkok-plot-study`** (29 Dec), for the site and the code. Saksham also approved publishing
+all the code, notes and history on GitHub. The code went public on 29 Dec; the site is not online yet.
 
 ## D14. How people move through the tool (29 Dec)
 
@@ -141,3 +142,18 @@ suggestion); commercial only; every homes and commercial zone. Saksham went furt
 
 **In Saksham's words:** "the whole map, sure we have better infromation on laws of some zones so they
 apply there, every place gets whatever laws we know of it"
+
+## D16. The view is the page (29 Dec)
+
+**Choice: labels on the scene.** The 3D view or map fills the page. Each number sits on the part it
+describes and opens there. The four steps stay, in a bar at the bottom. The side panel is gone.
+Picked from mock-up pictures.
+
+Other offered: one small floating card for the totals and designs.
+
+**Also chosen: draw on the flat map, reshape in both.** Corners can be dragged in 3D too.
+Other offered: drawing and reshaping on the flat map only.
+
+**Saksham's reason:** "i like the flow of the platform, but the UI is still lacking. one can get lost /
+confused. we need to make it interactive right inside the 3d / 2d view, it should be the hero part of
+the page. data should live inside it."

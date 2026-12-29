@@ -12,8 +12,8 @@ know for its zone, and the tool says how sure it is.
 
 ## What people see (three layers)
 
-1. **Clean first view.** The 3D scene, the plot, and a few big numbers: floor area allowed, tallest
-   point, open space needed, and what is limiting you. Three designs with pass or fail.
+1. **The view is the page.** The 3D scene or the flat map fills the screen, with labels on the plot and
+   building: floor area, height, homes, parking, open space. Three designs with pass or fail (D16).
 2. **Why.** Every rule in plain words, with its value, clause, Thai text, translation and link. A
    switch between the strict and the looser reading where the law is unclear.
 3. **The working.** How each number was reached, the assumptions, and where the data came from.
