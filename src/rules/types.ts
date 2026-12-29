@@ -112,6 +112,8 @@ export interface Design {
   /** Clear 10 x 10 m on the roof. */
   roofSquare: Ring | null
   fireRoad: Shape
+  /** With more than one block: 6 m roads that join their fire roads together. Also part of `fireRoad`. */
+  links: Ring[]
   /** Way in from the road, straight to the building. */
   drive: Ring | null
   planting: Shape

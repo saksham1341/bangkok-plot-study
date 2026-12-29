@@ -211,6 +211,25 @@ export const checkDesign = (site: Site, brief: Brief, d: Design): Check[] => {
     const outer = foot.filter((r) => shoelace(r) > 0), between = Math.min(Infinity, ...outer.flatMap((r, i) => outer.slice(i + 1).map((q) => apart([r], [q]))))
     const clear = Math.min(edge, green, between)
     add('fire-road', 'Clear road round the building for fire engines', clear >= TALL.fireRoad - 0.02, `${f1(clear)} m wide at the narrowest`, `at least ${TALL.fireRoad} m`)
+    // Every block must be reached: side by side over a shared road, or joined by a clear 6 m link.
+    if (outer.length > 1) {
+      const link = (r: R) => {
+        const side = (i: number, j: number) => Math.hypot(r[i][0] - r[j][0], r[i][1] - r[j][1]), mid = (i: number, j: number): P => [(r[i][0] + r[j][0]) / 2, (r[i][1] + r[j][1]) / 2]
+        const good = r.length === 4 && Math.min(side(0, 3), side(1, 2)) >= TALL.fireRoad - 0.02 && outside([r], [site.plot]) < 0.1 && overlap([r], foot) < 0.2 && overlap([r], d.planting) < 0.2
+        return good ? [mid(0, 3), mid(1, 2)] : null
+      }
+      const ends = d.links.map(link).filter((q) => q !== null), // A link starts on the middle line of a block's fire road: 3 m from a wall, or 4.24 m from a corner.
+        at = (p: P, o: R) => gap([o], p, p) <= (TALL.fireRoad / 2) * Math.SQRT2 + 0.05
+      const reached = new Set([0])
+      for (let more = true; more;) {
+        more = false
+        outer.forEach((o, i) => {
+          if (reached.has(i)) return
+          if ([...reached].some((j) => apart([outer[j]], [o]) <= 1.5 * TALL.fireRoad + 0.02 || ends.some(([p, q]) => (at(p, outer[j]) && at(q, o)) || (at(q, outer[j]) && at(p, o))))) { reached.add(i); more = true }
+        })
+      }
+      add('fire-link', 'Fire engines can reach every block', reached.size === outer.length, `${reached.size} of ${outer.length} blocks`, `a clear road ${TALL.fireRoad} m wide between them`)
+    }
     const lane = d.drive
     const laneOk = !!lane && Math.hypot(lane[1][0] - lane[0][0], lane[1][1] - lane[0][1]) >= TALL.frontage - MM && outside([lane], [site.plot]) < 0.2 && overlap([lane], foot) < 0.2 && gap(foot, lane[2], lane[3]) < 0.05 &&
       site.plot.some((_, i) => { const r = s.roadAt(i); return !!r && r.width >= TALL.roadWidth && pointLine(lane[0], ...s.edge(i)) < 0.01 && pointLine(lane[1], ...s.edge(i)) < 0.01 })

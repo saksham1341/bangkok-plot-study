@@ -1,7 +1,10 @@
 /** The checker must notice broken buildings. Take a good design, break one thing, and see the right line fail. */
 import { describe, expect, it } from 'vitest'
 import { areaWhere, checkDesign } from '../src/rules/check'
-import { makeDesign } from '../src/rules/design'
+import { EXAMPLES } from '../src/app/examples'
+import { toLocal } from '../src/data/project'
+import { makeDesign, SHAPES } from '../src/rules/design'
+import { cleanSite } from '../src/rules/site'
 import { study } from '../src/rules/envelope'
 import type { Pt, Shape } from '../src/rules/geom'
 import type { Design, Site } from '../src/rules/types'
@@ -50,5 +53,27 @@ describe('checker', () => {
     expect(areaWhere([h, c], (i) => i[0] && !i[1])).toBeCloseTo(71, 6)
     const t: Shape = [[[0, 0], [10, 0], [0, 10]]]
     expect(areaWhere([a, t], (i) => i[0] && !i[1])).toBeCloseTo(50, 6)
+  })
+})
+
+describe('checker, two blocks on one plot', () => {
+  // The Naradhiwas example: one piece of buildable ground on the main road, one behind it.
+  const e = EXAMPLES[0], o = { lon: e.corners[0][0], lat: e.corners[0][1] }
+  const long: Site = cleanSite({ plot: e.corners.map((c) => toLocal(o, c[0], c[1])), sides: e.sides, roads: e.roads, station: null }), st = study(long, b), two = makeDesign(long, b, st, 'tower')!
+  it('Naradhiwas: every shape reaches the tall class and passes, for every use and reading', () => {
+    for (const use of ['condo', 'office', 'hotel'] as const) for (const reading of ['strict', 'looser'] as const) for (const shape of SHAPES) {
+      const c = brief({ use, reading }), d = makeDesign(long, c, study(long, c), shape)!
+      expect([use, reading, shape, d.cls, ...fails(d, long, c)]).toEqual([use, reading, shape, 'tall'])
+      expect(d.floorArea).toBeGreaterThan(10000)
+    }
+  })
+  const count = two.footprint.length
+  it('makes a design with separate blocks that passes', () => { expect(count).toBeGreaterThan(1); expect(two.links.length).toBe(count - 1); expect(fails(two, long)).toEqual([]) })
+  it('no link to the rear block', () => expect(fails({ ...two, links: [] }, long)).toContain('fire-link'))
+  it('a link that is planted over, too narrow, or stops short', () => {
+    const [p, q, r, s] = two.links[0], mix = (u: Pt, v: Pt, t: number): Pt => [u[0] + (v[0] - u[0]) * t, u[1] + (v[1] - u[1]) * t]
+    expect(fails({ ...two, planting: [...two.planting, two.links[0]] }, long)).toContain('fire-link')
+    expect(fails({ ...two, links: [[p, q, mix(q, r, 0.8), mix(p, s, 0.8)]] }, long)).toContain('fire-link')
+    expect(fails({ ...two, links: [[p, mix(p, q, 0.5), mix(s, r, 0.5), s]] }, long)).toContain('fire-link')
   })
 })

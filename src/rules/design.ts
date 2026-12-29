@@ -8,7 +8,7 @@
  * may go, and keep the one that gets closest to the most floor area the law allows.
  * Whether the result really is legal is decided by `check.ts`, which shares no geometry code with this file.
  */
-import { cutBack, distToSegment, inset, intersect, parts, plain, pointInShape, ringArea, segmentDistance, shapeArea, subtract, union, type Pt, type Ring, type Shape } from './geom'
+import { ccw, cutBack, distToSegment, inset, intersect, parts, plain, pointInShape, ringArea, segmentDistance, shapeArea, subtract, union, type Pt, type Ring, type Shape } from './geom'
 import { ASSUME, greenStrip, openShare, PARKING, PLAN, TALL } from './law'
 import { allowedAt, keepsAt, reachableByFireEngine, type Keep } from './envelope'
 import { frontage, roadLines, roadOf, sideOf, type RoadLine } from './site'
@@ -42,21 +42,56 @@ const contextFor = (site: Site, brief: Brief, c: ClassResult, plotArea: number):
 
 /* ---------- open ground: fire road, way in, planting ---------- */
 
-interface Ground { fireRoad: Shape; drive: Ring | null; planting: Shape; plantedNeed: number; ok: boolean }
+interface Ground { fireRoad: Shape; links: Ring[]; drive: Ring | null; planting: Shape; plantedNeed: number; ok: boolean }
 const groundPlan = (x: Ctx, footprint: Shape): Ground => {
   const { site, brief, tall } = x
   const around = tall ? inset(footprint, -TALL.fireRoad) : []
-  const fireRoad = tall ? subtract(intersect([site.plot], around), footprint) : []
-  const drive = wayIn(x, footprint)
-  const planting = subtract([site.plot], [...footprint.filter((r) => ringArea(r) > 0), ...around, ...(drive ? [drive] : [])])
-  const open = x.plotArea - shapeArea(footprint)
+  const solid = footprint.filter((r) => ringArea(r) > 0)
+  const drive = wayIn(x, footprint), open = x.plotArea - shapeArea(footprint)
   const need = Math.max(openShare(brief.use, brief.reading) * x.plotArea, PLAN.openSpaceOfFloorArea * x.c.maxFloorArea)
   // Half of the open space must be planted. Strict: half of what is left open. Looser: half of what the law requires.
   const plantedNeed = PLAN.plantedShare * (brief.reading === 'strict' ? open : need)
+  const green = (extra: Ring[]) => subtract([site.plot], [...solid, ...around, ...extra, ...(drive ? [drive] : [])])
+  // Quick no: these fail with or without a link, and finding a link is slow.
+  if (tall && solid.length > 1 && (!drive || shapeArea(green([])) < plantedNeed + 0.5)) return { fireRoad: [], links: [], drive, planting: [], plantedNeed, ok: false }
+  const links = tall && solid.length > 1 ? joinBlocks(site, solid) : []
+  const fireRoad = tall ? subtract(intersect([site.plot], links?.length ? union([...around, ...links.map(ccw)]) : around), footprint) : []
+  const planting = green(links ?? [])
   // Two separate blocks need the full fire road between them: if growing each by just under half of it joins them, they are too close.
-  const blocks = footprint.filter((r) => ringArea(r) > 0).length
+  const blocks = solid.length
   const apart = !tall || blocks < 2 || parts(inset(footprint, -TALL.fireRoad / 2)).length === blocks
-  return { fireRoad, drive, planting, plantedNeed, ok: shapeArea(planting) >= plantedNeed + 0.5 && (!tall || drive !== null) && apart }
+  return { fireRoad, links: links ?? [], drive, planting, plantedNeed, ok: links !== null && shapeArea(planting) >= plantedNeed + 0.5 && (!tall || drive !== null) && apart }
+}
+
+/** Two blocks this close share one wide fire road, so no extra link is needed. */
+const SHARED = 1.5 * TALL.fireRoad
+
+/**
+ * Fire engines must reach every block, not only the one nearest the street. Join the blocks with straight 6 m roads.
+ * Each road starts and ends on the middle line of a block's own fire road, 3 m from the wall. Null if there is no room.
+ */
+const joinBlocks = (site: Site, solid: Ring[]): Ring[] | null => {
+  const h = TALL.fireRoad / 2, links: Ring[] = [], joined = [0], waiting = solid.map((_, i) => i).slice(1)
+  const middle = solid.map((r) => inset([r], -h)[0] ?? r)
+  const spots = middle.map((r, m) => r.flatMap((p, i) => { const q = r[(i + 1) % r.length]; return (r.length > 8 ? [0] : [0, 0.25, 0.5, 0.75]).map((t): Pt => [p[0] + (q[0] - p[0]) * t, p[1] + (q[1] - p[1]) * t]) })
+    // At a sharp corner the middle line runs far out. Start where it is no farther than at a square corner.
+    .filter((p) => solid[m].some((a, i) => distToSegment(p, a, solid[m][(i + 1) % solid[m].length]) <= h * Math.SQRT2 + 0.02)))
+  const between = (a: Ring, b: Ring) => Math.min(...a.map((p, i) => Math.min(...b.map((q, k) => segmentDistance(p, a[(i + 1) % a.length], q, b[(k + 1) % b.length])))))
+  while (waiting.length) {
+    let done = -1
+    for (const w of waiting) if (joined.some((j) => between(solid[j], solid[w]) <= SHARED)) { done = w; break }
+    if (done < 0) {
+      const lines = waiting.flatMap((w) => joined.flatMap((j) => spots[j].flatMap((p) => spots[w].map((q) => ({ p, q, w, l: Math.hypot(q[0] - p[0], q[1] - p[1]) }))))).sort((a, b) => a.l - b.l)
+      const clear = lines.slice(0, 400).find(({ p, q }) =>
+        site.plot.every((_, i) => segmentDistance(p, q, ...sideOf(site, i)) >= h + 0.01) && solid.every((r) => r.every((a, i) => segmentDistance(p, q, a, r[(i + 1) % r.length]) >= h - 0.02)))
+      if (!clear || clear.l < 0.5) return null
+      const { p, q, l } = clear, n: Pt = [(-(q[1] - p[1]) / l) * h, ((q[0] - p[0]) / l) * h]
+      links.push([[p[0] - n[0], p[1] - n[1]], [q[0] - n[0], q[1] - n[1]], [q[0] + n[0], q[1] + n[1]], [p[0] + n[0], p[1] + n[1]]])
+      done = clear.w
+    }
+    joined.push(done); waiting.splice(waiting.indexOf(done), 1)
+  }
+  return links
 }
 
 /** The shortest straight way in from a road: 12 m wide for a tall building (fire engines), else 6 m. */
@@ -136,7 +171,7 @@ const finish = (x: Ctx, shape: DesignShape, plates: Shape[], parkingFloors: numb
     if (!g.ok) return null
     return {
       shape, cls: x.c.id, floors, floorArea, mainArea, height: z, footprint, footprintArea: shapeArea(footprint), openArea: x.plotArea - shapeArea(footprint),
-      roofRoom: room ? { ring: room, bottom: z, top: roomTop } : null, roofSquare: square, fireRoad: g.fireRoad, drive: g.drive, planting: g.planting,
+      roofRoom: room ? { ring: room, bottom: z, top: roomTop } : null, roofSquare: square, fireRoad: g.fireRoad, links: g.links, drive: g.drive, planting: g.planting,
       parking: { needed: need, provided: have }, homes, share: floorArea / x.c.maxFloorArea,
     }
   }
@@ -268,11 +303,17 @@ const rect = (c: Pt, w: number, d: number, t: number): Ring => {
 }
 const rectToLine = (r: Ring, a: Pt, b: Pt): number => Math.min(...r.map((p, i) => segmentDistance(p, r[(i + 1) % 4], a, b)))
 
-/** How many floors may this rectangle have here? Compares its distance from each line with what each floor needs. */
-const floorsFor = (x: Ctx, r: Ring): number => {
+/**
+ * How many floors may this rectangle have here? Compares its distance from each line with what each floor needs.
+ * Stops early, with 0, once it can't have more than `least`.
+ */
+const floorsFor = (x: Ctx, r: Ring, least = 0): number => {
   let n = x.keeps.length
-  const first = x.keeps[0]
-  for (let i = 0; i < first.length && n > 0; i++) {
+  const first = x.keeps[0], c: Pt = [(r[0][0] + r[2][0]) / 2, (r[0][1] + r[2][1]) / 2], reach = Math.hypot(r[2][0] - c[0], r[2][1] - c[1])
+  for (let i = 0; i < first.length; i++) {
+    if (n <= least) return 0
+    // So far off that even a corner pointing straight at it is fine: no need to measure exactly.
+    if (distToSegment(c, first[i].a, first[i].b) - reach - 0.003 >= x.keeps[n - 1][i].d) continue
     const have = rectToLine(r, first[i].a, first[i].b) - 0.003
     while (n > 0 && x.keeps[n - 1][i].d > have) n--
   }
@@ -280,15 +321,21 @@ const floorsFor = (x: Ctx, r: Ring): number => {
 }
 
 /** The same, but optimistic: judged from the centre, with `r` as the least the building reaches outward. */
-const floorsAt = (x: Ctx, c: Pt, r: number): number => {
+const floorsAt = (x: Ctx, c: Pt, r: number, least = 0): number => {
   let n = x.keeps.length
   const first = x.keeps[0]
-  for (let i = 0; i < first.length && n > 0; i++) {
+  for (let i = 0; i < first.length; i++) {
+    if (n <= least) return 0
     const have = distToSegment(c, first[i].a, first[i].b) - r
     while (n > 0 && x.keeps[n - 1][i].d > have) n--
   }
   return n
 }
+
+/** Most trial positions along each direction of a piece of ground. */
+const STEPS = 9
+/** A slab is at least this many times longer than it is deep. */
+const SLAB_LONG = 2
 
 const search = (x: Ctx, shape: 'tower' | 'slab', inside: Shape, taken: Block[], goal: number, lowFloors = 0): Block | null => {
   const { site, brief } = x
@@ -296,19 +343,25 @@ const search = (x: Ctx, shape: 'tower' | 'slab', inside: Shape, taken: Block[], 
   const sides = site.plot.map((_, i) => sideOf(site, i)).map(([a, b]) => ({ l: Math.hypot(b[0] - a[0], b[1] - a[1]), t: Math.atan2(b[1] - a[1], b[0] - a[0]) })).sort((a, b) => b.l - a.l)
   const angles: number[] = []
   for (const s of sides) { const t = ((s.t % (Math.PI / 2)) + Math.PI / 2) % (Math.PI / 2); if (angles.length < 4 && !angles.some((q) => Math.abs(Math.sin(2 * (q - t))) < 0.07)) angles.push(t) }
-  const small = Math.sqrt(shapeArea(inside))
-  const sizes: [number, number][] = []
   const minSide = x.tall ? 11 : 4
-  if (shape === 'tower') {
-    for (const d of [0.25, 0.4, 0.55, 0.7, 0.85, 1].map((f) => Math.max(minSide, f * Math.min(ASSUME.tower[brief.use].side, small)))) for (const a of [1, 1.3, 1.7, 2.1]) sizes.push([d * a, d])
-  } else {
-    const deep = ASSUME.slab[brief.use]
-    for (const d of new Set([deep, deep * 0.85, Math.max(minSide, Math.min(deep, small * 0.5)), Math.max(minSide, Math.min(deep * 0.7, small * 0.35))])) for (const a of [2.4, 3, 3.8, 4.8, 6, 7.5]) if (d * a <= 130) sizes.push([d * a, d])
+  /** Sizes worth trying on one piece of ground. */
+  const sizesFor = (piece: Shape): [number, number][] => {
+    const small = Math.sqrt(shapeArea(piece)), out: [number, number][] = []
+    if (shape === 'tower') {
+      for (const d of [0.25, 0.4, 0.55, 0.7, 0.85, 1].map((f) => Math.max(minSide, f * Math.min(ASSUME.tower[brief.use].side, small)))) for (const a of [1, 1.3, 1.7, 2.1]) out.push([d * a, d])
+    } else {
+      const deep = ASSUME.slab[brief.use]
+      for (const d of new Set([deep, deep * 0.85, Math.max(minSide, Math.min(deep, small * 0.5)), Math.max(minSide, Math.min(deep * 0.7, small * 0.35))])) for (const a of [SLAB_LONG, 2.4, 3, 3.8, 4.8, 6, 7.5]) if (d * a <= 130) out.push([d * a, d])
+    }
+    return out
   }
   const gap = x.tall ? ASSUME.towerGap : 8
   let best: Block | null = null, bestScore = 0, looks = 250
+  const pieces = parts(inside).map((piece) => ({ piece, sizes: sizesFor(piece) }))
   for (const base of angles) for (const t of [base, base + Math.PI / 2]) {
-    const f = frame(t), q = inside.flat().map(f.to)
+    // Each separate piece of ground gets its own positions. Spread over all of them, the steps would be so wide that a small piece is missed.
+    for (const { piece, sizes } of pieces) {
+    const f = frame(t), q = piece[0].map(f.to)
     const x0 = Math.min(...q.map((p) => p[0])), x1 = Math.max(...q.map((p) => p[0])), y0 = Math.min(...q.map((p) => p[1])), y1 = Math.max(...q.map((p) => p[1]))
     for (const [w, d] of sizes) {
       if (w > x1 - x0 + 0.01 || d > y1 - y0 + 0.01) continue
@@ -323,24 +376,49 @@ const search = (x: Ctx, shape: 'tower' | 'slab', inside: Shape, taken: Block[], 
       // Rough count of the ground: is there room for the fire road, a way in, and planting?
       const used = taken.reduce((q, b) => q + b.w * b.d, area)
       if (used > x.cover || (x.tall && x.plotArea - used - [...taken, { w, d }].reduce((q, b) => q + 12 * (b.w + b.d) + 144, 100) < PLAN.plantedShare * (brief.reading === 'strict' ? x.plotArea - used : x.plotArea * openShare(brief.use, brief.reading)))) continue
-      const nx = Math.min(9, Math.max(1, Math.ceil((x1 - x0 - w) / 3))), ny = Math.min(9, Math.max(1, Math.ceil((y1 - y0 - d) / 3)))
+      const nx = Math.min(STEPS, Math.max(1, Math.ceil((x1 - x0 - w) / 3))), ny = Math.min(STEPS, Math.max(1, Math.ceil((y1 - y0 - d) / 3)))
       for (let i = 0; i <= nx; i++) for (let j = 0; j <= ny; j++) {
         const c = f.back([x0 + w / 2 + ((x1 - x0 - w) * i) / nx, y0 + d / 2 + ((y1 - y0 - d) * j) / ny])
         // Quick test first: could it beat the best so far, judging by its centre alone?
-        if (Math.min(1, (area * Math.min(most, floorsAt(x, c, d / 2))) / goal) - cost <= bestScore || !pointInShape(c, inside)) continue
+        const least = Math.max(lowFloors, Math.ceil(((bestScore + cost) * goal) / area - 1e-6) - 1)
+        if (Math.min(1, (area * Math.min(most, floorsAt(x, c, d / 2, least))) / goal) - cost <= bestScore || !pointInShape(c, piece)) continue
         const r = rect(c, w, d, t)
-        const top = Math.min(most, floorsFor(x, r))
+        const top = Math.min(most, floorsFor(x, r, least))
         if (top <= lowFloors) continue
         const score = Math.min(1, (area * top) / goal) - cost
         if (score <= bestScore) continue
         if (taken.some((o) => pointInShape(c, [o.ring]) || r.some((p, k) => o.ring.some((a, m) => segmentDistance(p, r[(k + 1) % 4], a, o.ring[(m + 1) % 4]) < gap)))) continue
-        if (!fitsIn(r, inside)) continue
+        if (!fitsIn(r, piece)) continue
         // Fire road, way in and planting must work with the building standing here. (A slow test, so only so many looks.)
         if (looks-- <= 0) return best
         if (!groundPlan(x, [...taken.map((o) => o.ring), r]).ok) continue
         // Reach first; then a sensible plate size and proportion (the cost above).
         bestScore = score; best = { ring: r, w, d, t, c, top }
       }
+    }
+    }
+  }
+  return best && grow(x, shape, inside, taken, best, lowFloors)
+}
+
+/** The sizes tried are far apart, so push each side of the best block outward, a little at a time, while that adds floor area. */
+const grow = (x: Ctx, shape: 'tower' | 'slab', inside: Shape, taken: Block[], from: Block, lowFloors: number): Block => {
+  const gap = x.tall ? ASSUME.towerGap : 8, deepest = shape === 'slab' ? ASSUME.slab[x.brief.use] : ASSUME.tower[x.brief.use].side
+  let best = from, value = from.w * from.d * (from.top - lowFloors)
+  for (const step of [3, 1.5, 0.75]) for (let more = true, turns = 0; more && turns < 5; turns++) {
+    more = false
+    for (const [i, sign] of [[0, 1], [0, -1], [1, 1], [1, -1]] as const) {
+      const w = best.w + (i ? 0 : step), d = best.d + (i ? step : 0), short = Math.min(w, d)
+      if (short > deepest || Math.max(w, d) > (shape === 'slab' ? 130 : 2.1 * short) || (shape === 'slab' && w < SLAB_LONG * d)) continue
+      if (taken.reduce((q, b) => q + b.w * b.d, w * d) > x.cover) continue
+      const f = frame(best.t), o = f.to(best.c), c = f.back(i ? [o[0], o[1] + (sign * step) / 2] : [o[0] + (sign * step) / 2, o[1]])
+      const ring = rect(c, w, d, best.t)
+      let top = floorsFor(x, ring)
+      while (x.tall && top > 1 && x.c.slices[top - 1].top > ASSUME.slender * short) top--
+      if (w * d * (top - lowFloors) <= value * 1.002 || !fitsIn(ring, inside)) continue
+      if (taken.some((b) => pointInShape(c, [b.ring]) || ring.some((p, k) => b.ring.some((a, m) => segmentDistance(p, ring[(k + 1) % 4], a, b.ring[(m + 1) % 4]) < gap)))) continue
+      if (!groundPlan(x, [...taken.map((b) => b.ring), ring]).ok) continue
+      best = { ring, w, d, t: best.t, c, top }; value = w * d * (top - lowFloors); more = true
     }
   }
   return best
@@ -406,7 +484,10 @@ const blocks = (x: Ctx, shape: 'tower' | 'slab'): Design | null => {
   const n = Math.max(...tops)
   const plates: Shape[] = []
   for (let k = 0; k < n; k++) plates.push(k < baseFloors ? low[k] : slim.filter((_, i) => tops[i] > k).map((r) => r))
-  return finish(x, shape, plates.filter((p) => p.length), Math.max(0, baseFloors - 1))
+  // The base was sized for the parking of the largest building allowed. If this one is smaller, the spare base floors
+  // can be homes, but only where the base is hardly wider than the towers: deep floors have no daylight.
+  const narrow = low.length > 0 && shapeArea(low[0]) <= 1.15 * got.reduce((t, b) => t + b.w * b.d, 0)
+  return finish(x, shape, plates.filter((p) => p.length), narrow ? 0 : Math.max(0, baseFloors - 1))
 }
 
 /* ---------- choosing ---------- */

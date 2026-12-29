@@ -116,6 +116,9 @@ Picked from options.
 Other offered: GitHub Pages, which needs no new install, but on a free account the code would have to
 be public.
 
+Note from the AI (29 Dec): the assignment asks for a public code link, so the code has to be public either
+way. That was the drawback given above for GitHub Pages. The choice stands unless Saksham changes it.
+
 Still open: the public name, and whether the look is right.
 
 ## D14. How people move through the tool (29 Dec)

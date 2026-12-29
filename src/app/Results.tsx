@@ -1,15 +1,15 @@
 import { zoneText, type ZoneStatus } from '../data/zones'
 import { ASSUME, PARKING, STOREYS } from '../rules/law'
-import type { Brief, ClassId, Design, DesignShape, Site, Study } from '../rules/types'
+import type { Brief, ClassId, Site, Study } from '../rules/types'
 import { Checklist, type Without } from './Checklist'
 import { int, m1, m2, rai } from './format'
 import { shapeProblem } from './PlotStep'
 import { Title } from './Steps'
+import { blocksOf, nameOf, whyLess } from './naming'
 import { useStore } from './store'
 import type { Proposal } from './worker'
 
 const CLASS: Record<ClassId, string> = { strip: 'Small, in the road strip', low9: 'Up to 9 m tall', low: 'Under 23 m and 10,000 m²', tall: '23 m or taller' }
-const nameOf = (shape: DesignShape, d: Design | null) => ({ tower: d && d.height < 23 ? 'Compact' : 'Tower', slab: 'Slab', stepped: 'Stepped' })[shape]
 
 interface Props { study: Study; brief: Brief; zone: ZoneStatus | null; proposals: Proposal[]; picked: Proposal | null; fresh: boolean; site: Site; without: Without | null; station: { name: string; near: number; far: number; platform: boolean } | null }
 const Reason = ({ study }: { study: Study }) => {
@@ -49,7 +49,7 @@ export const Designs = ({ study, brief, zone, proposals, picked, fresh }: Props)
               return (
                 <button key={p.shape} role="radio" aria-checked={p === picked} disabled={!p.design} onClick={() => set({ design: p.shape })}>
                   <strong>{nameOf(p.shape, p.design)}</strong>
-                  {p.design ? <><span>{m2(p.design.floorArea)}</span><span>{p.design.floors.length} floors</span><em data-pass={pass}>{pass ? 'Passes' : 'Fails'}</em></> : <span>Does not fit</span>}
+                  {p.design ? <><span>{m2(p.design.floorArea)}</span><span>{p.design.floors.length} floors</span><span>{blocksOf(p.design) > 1 ? `${blocksOf(p.design)} blocks` : '1 block'}</span><em data-pass={pass}>{pass ? 'Passes' : 'Fails'}</em></> : <span>Does not fit</span>}
                 </button>
               )
             })}
@@ -65,7 +65,7 @@ export const Designs = ({ study, brief, zone, proposals, picked, fresh }: Props)
                 <div><dt>Parking</dt><dd>{int(d.parking.provided)}<small>{d.parking.needed ? `cars; the law asks for ${int(d.parking.needed)}` : 'none required at this size'}</small></dd></div>
                 <div><dt>Ground covered</dt><dd>{Math.round((100 * d.footprintArea) / study.plotArea)}%<small>{m2(d.openArea)} left open</small></dd></div>
               </dl>
-              {d.share < 0.97 && <p className="note">Uses {Math.round(d.share * 100)}% of the most the rules allow. {d.shape === 'stepped' ? 'The rest is lost to courts for daylight, planting and the fire road.' : 'This shape can’t fill every corner of the allowed space.'}</p>}
+              {whyLess(d, study) && <p className="note">{whyLess(d, study)}</p>}
             </>
           )}
         </section>
@@ -117,7 +117,8 @@ export const Rules = ({ study, brief, zone, picked, fresh, site, without, statio
           <li>Parking takes {PARKING.bayWithAisle} m² of floor per car, and counts as floor area. {Math.round(ASSUME.groundParking * 100)}% of the ground floor is parking.</li>
           {brief.use === 'condo' && <li>{Math.round(ASSUME.efficiency * 100)}% of each home floor is inside the homes. The rest is corridors, lifts and stairs.</li>}
           <li>Existing buildings on the plot are treated as cleared.</li>
-          <li>One building per plot. Floor area bonuses exist in the city plan but are not added.</li>
+          <li>Separate blocks on the plot are judged together, as one building.</li>
+          <li>Floor area bonuses exist in the city plan but are not added.</li>
           <li>Zone areas were traced by us from the printed zoning map and can be off by up to 50 m.</li>
           <li>Rules are from the 2013 Bangkok plan, in force today. A new plan is expected in 2027.</li>
         </ul>

@@ -5,7 +5,7 @@ import type { Design, Slice, Use } from '../rules/types'
 import { SiteScene } from './SiteScene'
 
 /** Which parts of the design each check is about. */
-const LIT: Record<string, string[]> = { planted: ['planting'], 'fire-road': ['driveway'], 'fire-access': ['driveway'], roof: ['rescue area'], parking: ['parking', 'entrance floor'], open: ['planting', 'driveway'] }
+const LIT: Record<string, string[]> = { planted: ['planting'], 'fire-road': ['driveway'], 'fire-access': ['driveway'], 'fire-link': ['driveway'], roof: ['rescue area'], parking: ['parking', 'entrance floor'], open: ['planting', 'driveway'] }
 
 /** Lets tests and the console look at the scene. */
 export const sceneRef: { current: SiteScene | null } = { current: null }

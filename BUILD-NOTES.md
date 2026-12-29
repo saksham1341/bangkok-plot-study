@@ -8,8 +8,8 @@ Facts only: what broke, what the AI got wrong, how it was found, what the tool c
 |---|---|
 | Work on it | `pnpm exec vite --port 5199` |
 | Finished build | `pnpm exec vite build`, then `pnpm exec vite preview --port 5198` |
-| All rule tests (about 25 s) | `pnpm exec vitest run` |
-| Browser tests, with the finished build running | `node tests/browser.mjs`, `node tests/flow.mjs`, `node tests/early.mjs`, `node tests/drag.mjs`, `node tests/break-it.mjs` (set `PART` to `plots`, `hands` or `phone`) |
+| All rule tests (about 30 s, or over a minute if the computer is busy) | `pnpm exec vitest run` |
+| Browser tests, with the finished build running | `node tests/browser.mjs`, `node tests/flow.mjs`, `node tests/early.mjs`, `node tests/drag.mjs`, `node tests/examples.mjs` (photographs every design; set `URL0` to `http://localhost:5198/`), `node tests/break-it.mjs` (set `PART` to `plots`, `hands` or `phone`) |
 | Hosting trial, after a build (starts its own server) | `node tests/hosted.mjs` |
 
 ## Mistakes the AI made, and how they were found
@@ -33,15 +33,21 @@ Facts only: what broke, what the AI got wrong, how it was found, what the tool c
 | The first interface opened on a finished building, showed 61 controls at once and gave drawing the smallest space. | Saksham, using it |
 | Clicking an example right after opening could take 7 s to show the plot, because it waited for the whole background map. Now about 1 s. | A screenshot at a large screen size |
 | After the redesign, shared links took 4 to 8 s to show designs on a simulated 10 Mbit connection, because the map of all Bangkok loaded first. Now 2.2 to 2.6 s. | Rerunning the hosting trial |
+| The Chao Phraya was missing from the 3D view, with many ponds and parks. About half the map outlines run clockwise, and the drawing code reads a clockwise outline as a hole. In the tiles checked: all 208 river pieces, 1,345 of 2,356 other water areas and 2,494 of 6,343 green areas. | Looking at the Rama III example in the 3D view, then tracing it through the tile data |
+| Tower and slab stayed at 9,999 m² on the Naradhiwas example, though 28,476 m² is allowed. The plot has two separate pieces of buildable ground, and the search stepped right over the front one, which has the only way in for fire engines. | Questioning why two of three designs were so small, then testing every position |
+| With separate blocks, the rear block's fire road could be cut off from the street by planting. The checker didn't look for this. Both now do. | Rereading the ground plan while fixing the search |
+| "Stepped" on the Naradhiwas example was two straight towers. The name now comes from the finished shape: "Stepped" only if a block really gets smaller as it rises, otherwise "Fitted". | Looking at the 3D view |
+| A tower smaller than the limit kept parking sized for the largest one: 271 spaces where 155 were needed. | Reading the numbers on the Naradhiwas example |
 
 ## Tests, last run 29 Dec
 
-- 90 automated tests pass. 58 are worked by hand from the law.
-- 4,000 random plots for the allowed space, and 1,650 for the designs (some shrunk, some enlarged). The 3,758 designs broke no rule in the checker, and their floor areas add up.
+- 98 automated tests pass. 58 are worked by hand from the law.
+- 4,000 random plots for the allowed space, and 1,650 for the designs (some shrunk, some enlarged). The 3,795 designs broke no rule in the checker, and their floor areas add up.
 - The checker shares the numbers in the law with the design code, but no geometry code. A wrong number in `law.ts` would fool both. The hand-worked tests are the guard against that.
-- 15 tests damage a good design on purpose, or check the area maths, to show the checker notices.
-- Browser: 27 odd plots and bad links, bad road widths, 40 fast clicks, 24 fast step changes, 12 fast site changes, five screen sizes, and the four steps from an empty map to the rules. No page errors.
-- Speed on this laptop (AMD built-in graphics, Edge without a window): 69 frames a second while dragging the plot on the large map, 89 while dragging a corner, 90 while turning the view. Slowest single frame: 123 ms. First page about 2 s after opening, from this computer, not over the internet.
+- 17 tests damage a good design on purpose, or check the area maths, to show the checker notices.
+- One test reads the real map tiles near the Rama III example and checks that every river, pond and park outline is drawn in full.
+- Browser: every design of the three examples, 27 odd plots and bad links, bad road widths, 40 fast clicks, 24 fast step changes, 12 fast site changes, five screen sizes, and the four steps from an empty map to the rules. No page errors.
+- Speed on this laptop (AMD built-in graphics, Edge without a window): 69 frames a second while dragging the plot on the large map, 89 while dragging a corner, 90 while turning the view. Slowest single frame: 123 ms. Measured before the last design changes; a rerun while another program filled the processor gave 55, 90 and 90. First page about 2 s after opening, from this computer, not over the internet.
 - Hosting trial on this computer, copying how Cloudflare says it serves files, with a slowed connection: a shared link shows its designs after about 1.6 s at 40 Mbit and 2.3 s at 10 Mbit. The first visit loads about 1 MB, plus the background map. Not yet measured on the real site.
 
 ## Known limits
@@ -60,10 +66,13 @@ Data
 - Where a station's platform is not mapped, distance is measured to its centre point.
 - Building heights around the site are mostly estimates. They were not checked by hand near the examples.
 - Lanes that cross a drawn plot are ignored.
+- Islands in rivers and ponds are painted as water, because the map tiles keep only outer outlines.
 
 Designs
 - Existing buildings on the plot count as cleared.
 - Several blocks on one plot are checked as one building.
+- On the Naradhiwas example the tower uses 65% of the limit and the slab 54%. Their floors are plain rectangles, separate blocks need clear ground between them, and we stop a block at 8 times its narrow side. The design that follows the outline uses 99%. The tool says so on screen. Our search tries many positions but does not prove that nothing larger fits.
+- That separate blocks need fire roads that connect is our reading. The law only asks for a road round the building.
 - Parking uses 32 m² per car, with no separate ramps.
 - Lifts, stairs and columns are not drawn. Homes are 75% of each home floor.
 - Moving a plot slightly can change a design a little, because the search tries positions on a grid.
