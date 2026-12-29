@@ -19,6 +19,8 @@ export const roadFromName = (id: string, n: RoadName | null, drawn: number): Roa
   return { id, name, width: drawn >= 9 ? 12 : drawn >= 5 ? 8 : 6, listed: false, greenStrip: n?.green, strip: n?.strip ?? null, basis: 'guess', note: 'Not found in the city plan lists. The width is our guess.' }
 }
 
+const keyOf = (r: { name: RoadName | null; width: number }) => (r.name ? r.name.th : `unnamed-${r.width}`)
+
 const inRing = (p: Pt, r: Pt[]) => {
   let c = false
   for (let i = 0, j = r.length - 1; i < r.length; j = i++)
@@ -38,6 +40,9 @@ export const suggest = (plot: Pt[], tiles: Tile[]): Suggestion => {
   return { sides: first.sides.map((x, i) => (i === found.i ? { kind: 'road', road: 'A' } : x)), roads: [{ ...road, id: 'A', note }] }
 }
 
+/** Where along a side we look for a road, and the share of those points a road must reach. A road that only passes one end is not in front of that side. */
+const POINTS = [0.06, 0.17, 0.28, 0.39, 0.5, 0.61, 0.72, 0.83, 0.94], ENOUGH = 0.5
+
 /** `extra` = how much farther than usual a road may lie. `gaps` = metres of ground between each side and its road. */
 const look = (plot: Pt[], tiles: Tile[], extra: number): Suggestion & { gaps: number[] } => {
   const gaps = plot.map(() => Infinity)
@@ -50,26 +55,32 @@ const look = (plot: Pt[], tiles: Tile[], extra: number): Suggestion & { gaps: nu
     const at = (t: number, d: number): Pt => [a[0] + u[0] * l * t + out[0] * d, a[1] + u[1] * l * t + out[1] * d]
     // Water just outside the middle of the side?
     for (const t of tiles) for (const w of t.water) if (inRing(at(0.5, 12), w.ring) || inRing(at(0.5, 4), w.ring)) return w.river ? { kind: 'river' } : { kind: 'canal', width: 10 }
-    let best: { score: number; gap: number; name: RoadName | null; width: number } | null = null
+    // Roads come in short pieces, so add up what each piece reaches before judging the road.
+    const near = new Map<string, { gap: number; score: number; name: RoadName | null; width: number; hit: Set<number> }>()
     for (const t of tiles) for (const r of t.roads) {
       if (r.high) continue
       const reach = Math.max(r.width, r.name?.band ?? 0) / 2 + 9 + extra
       for (let k = 0; k + 1 < r.line.length; k++) {
         const c = r.line[k], d = r.line[k + 1], m = Math.hypot(d[0] - c[0], d[1] - c[1])
         if (m < 1) continue
-        if (Math.abs(((d[0] - c[0]) * u[0] + (d[1] - c[1]) * u[1]) / m) < (extra ? 0.6 : 0.85)) continue
-        // The road must run along the outside of the side, not behind the plot.
-        const near = [0.25, 0.5, 0.75].map((q) => ({ d: distToSegment(at(q, 0), c, d), o: distToSegment(at(q, 3), c, d) }))
-        const hit = near.filter((x) => x.d < reach && x.o < x.d)
-        if (hit.length === 0) continue
-        // Wider roads win over a lane at a similar distance.
-        const from = Math.min(...hit.map((x) => x.d)), score = from - r.width
-        if (!best || score < best.score) best = { score, gap: from - Math.max(r.width, r.name?.band ?? 0) / 2, name: r.name, width: r.width }
+        if (Math.abs(((d[0] - c[0]) * u[0] + (d[1] - c[1]) * u[1]) / m) < (extra ? 0.6 : 0.92)) continue
+        const key = keyOf(r)
+        POINTS.forEach((q, n) => {
+          const far = distToSegment(at(q, 0), c, d)
+          // The road must lie outside the plot, not behind it. A side drawn on top of a named road counts.
+          if (far >= reach || (!(r.name && far < r.width / 2) && distToSegment(at(q, 3), c, d) >= far)) return
+          const e = near.get(key) ?? near.set(key, { gap: Infinity, score: Infinity, name: r.name, width: r.width, hit: new Set() }).get(key)!
+          e.hit.add(n)
+          e.gap = Math.min(e.gap, far - Math.max(r.width, r.name?.band ?? 0) / 2)
+          // Wider roads win over a lane at a similar distance.
+          if (far - r.width < e.score) Object.assign(e, { score: far - r.width, name: r.name, width: r.width })
+        })
       }
     }
+    const best = [...near.values()].filter((e) => e.hit.size >= POINTS.length * ENOUGH).sort((p, q) => p.score - q.score)[0]
     if (best) {
       gaps[i] = best.gap
-      const key = best.name ? best.name.th : `unnamed-${best.width}`
+      const key = keyOf(best)
       if (!seen.has(key)) {
         const id = String.fromCharCode(65 + roads.length)
         seen.set(key, id)

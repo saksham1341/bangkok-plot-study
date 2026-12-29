@@ -7,6 +7,7 @@ import { bounds, pointInShape, segmentsTouch, type Pt, type Shape } from '../rul
 import type { Design, Side, Slice, Use } from '../rules/types'
 import { designMaterials, drawDesign } from './building'
 import { cityTrees, groundShade, shadeMesh, makeSky, makeWater, crown, setTree, treeSpots, type Spot } from './city'
+import { hides, marks, TALL, type Spot3, type Tall } from './sight'
 import { band, buildingGeometry, envelopeGeometry, Tris } from './meshes'
 
 export const COLOURS = {
@@ -15,7 +16,7 @@ export const COLOURS = {
 }
 export const SIDE_COLOURS: Record<Side['kind'], number> = { neighbour: 0x5d6b69, road: 0xd1495b, canal: 0x2f7f9d, river: 0x2f7f9d }
 
-interface Loaded { tile: Tile; group: THREE.Group; buildings: ReturnType<typeof buildingGeometry> | null; trees: { mesh: THREE.InstancedMesh; spots: Spot[]; gone: Set<number> } | null }
+interface Loaded { tile: Tile; group: THREE.Group; buildings: ReturnType<typeof buildingGeometry> | null; tall: Tall[]; trees: { mesh: THREE.InstancedMesh; spots: Spot[]; gone: Set<number> } | null }
 const VIEW = 700
 /** The user's system asks for less movement. */
 const STILL = matchMedia('(prefers-reduced-motion: reduce)')
@@ -35,6 +36,10 @@ export class SiteScene {
   private ghost = new THREE.Group()
   private lit = new THREE.Group()
   private plotGroup = new THREE.Group()
+  /** Buildings between the viewer and the plot, drawn as glass. */
+  private glass = new THREE.Group()
+  private fading = new Map<string, { of: NonNullable<Loaded['buildings']>; tall: Tall; now: number; to: number }>()
+  private look = { again: true, last: 0, height: 60 }
   private tiles = new Map<string, Loaded>()
   private wanted = 0
   private plot: Pt[] = []
@@ -53,6 +58,8 @@ export class SiteScene {
     high: new THREE.MeshLambertMaterial({ color: COLOURS.high, side: THREE.DoubleSide }),
     rail: new THREE.MeshLambertMaterial({ color: COLOURS.rail, side: THREE.DoubleSide }),
     water: makeWater(this.sky.uniforms.horizon),
+    glass: new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.1, depthWrite: false }),
+    glassLine: new THREE.LineBasicMaterial({ color: COLOURS.edge, transparent: true, opacity: 0.3, depthWrite: false }),
     edge: new THREE.LineBasicMaterial({ color: COLOURS.edge, transparent: true, opacity: 0.3 }),
     park: new THREE.MeshLambertMaterial({ color: COLOURS.park, side: THREE.DoubleSide }),
     plot: new THREE.MeshLambertMaterial({ color: COLOURS.plotFill, side: THREE.DoubleSide }),
@@ -80,6 +87,10 @@ export class SiteScene {
     this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, 1.5))
     // Only useful while writing shaders, and it makes the page wait for the graphics card at the start.
     this.renderer.debug.checkShaderErrors = import.meta.env.DEV
+    this.mats.building.onBeforeCompile = (s) => {
+      s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nattribute float away; varying float vAway;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvAway = away;')
+      s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying float vAway;').replace('#include <clipping_planes_fragment>', '#include <clipping_planes_fragment>\nif (vAway > 0.0 && fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715)))) < vAway) discard;')
+    }
     this.renderer.shadowMap.enabled = true
     this.renderer.shadowMap.type = THREE.PCFShadowMap
     this.renderer.shadowMap.autoUpdate = false
@@ -97,7 +108,7 @@ export class SiteScene {
     const ground = new THREE.Mesh(new THREE.CircleGeometry(3000, 48).rotateX(-Math.PI / 2), new THREE.MeshLambertMaterial({ color: COLOURS.ground }))
     ground.receiveShadow = true
     ground.position.y = -0.05
-    this.scene.add(ground, this.city, this.plotGroup, this.envelope, this.ghost, this.design, this.lit)
+    this.scene.add(ground, this.city, this.plotGroup, this.envelope, this.ghost, this.design, this.lit, this.glass)
 
     this.controls = new OrbitControls(this.camera, this.renderer.domElement)
     this.controls.enableDamping = true
@@ -121,10 +132,10 @@ export class SiteScene {
    */
   private ready = false
   private warmUp() {
-    const g = new THREE.Group(), shape = new THREE.BoxGeometry(1, 1, 1), n = shape.getAttribute('position').count, { edge, envelopeLine, ghostLine, ...solid } = this.mats
+    const g = new THREE.Group(), shape = new THREE.BoxGeometry(1, 1, 1), n = shape.getAttribute('position').count, { edge, envelopeLine, ghostLine, glassLine, ...solid } = this.mats
     shape.setAttribute('color', new THREE.BufferAttribute(new Float32Array(n * 3).fill(1), 3))
     for (const m of [...Object.values(solid), ...designMaterials(), edgeMaterial('road')]) g.add(new THREE.Mesh(shape, m))
-    for (const m of [edge, envelopeLine, ghostLine]) g.add(new THREE.LineSegments(shape, m))
+    for (const m of [edge, envelopeLine, ghostLine, glassLine]) g.add(new THREE.LineSegments(shape, m))
     for (const m of designMaterials()) g.add(new THREE.InstancedMesh(shape, m, 1))
     const tree = cityTrees([[0, 0, 1]]), shade = shadeMesh(shape, new THREE.DataTexture(new Uint8Array(4), 1, 1))
     g.add(tree!, shade)
@@ -164,8 +175,10 @@ export class SiteScene {
       this.redraw(true)
     }
     this.controls.update()
+    if (this.active && this.ready) this.keepInSight()
     if (!this.dirty || !this.active) return
     this.dirty = false
+    this.look.again = true
     if (!this.ready) { this.camera.updateMatrixWorld(); this.onFrame?.(); return }
     // Haze starts behind the plot however far away the viewer stands, as on a phone.
     const fog = this.scene.fog as THREE.Fog, far = this.camera.position.distanceTo(this.controls.target)
@@ -180,6 +193,56 @@ export class SiteScene {
     this.frames.push(performance.now() - t)
     if (this.frames.length > 240) this.frames.shift()
     this.onFrame?.()
+  }
+  /** Turn buildings that stand in the way into glass, and back again once they no longer do. Their shadows stay. */
+  private keepInSight() {
+    const t = performance.now()
+    if (this.look.again && t - this.look.last > 120 && this.plot.length >= 3) {
+      this.look.again = false; this.look.last = t
+      const e = this.camera.position, eye: Spot3 = [e.x, -e.z, e.y], spots = marks(this.plot, this.look.height)
+      const xs = [eye[0], ...spots.map((s) => s[0])], ys = [eye[1], ...spots.map((s) => s[1])], x0 = Math.min(...xs), x1 = Math.max(...xs), y0 = Math.min(...ys), y1 = Math.max(...ys)
+      let changed = false
+      this.fading.forEach((f, k) => { if (this.tiles.get(k.split('#')[0])?.buildings !== f.of) { this.fading.delete(k); changed = true } })
+      this.tiles.forEach(({ buildings: of, tall }, k) => {
+        if (of) for (const b of tall) {
+          if (b.box[0] > x1 || b.box[2] < x0 || b.box[1] > y1 || b.box[3] < y0) { const f = this.fading.get(`${k}#${b.i}`); if (f?.to) { f.to = 0; changed = true } continue }
+          // Once clear, a building stays clear until it hides almost nothing, so it does not flicker at the limit.
+          const f = this.fading.get(`${k}#${b.i}`), to = !of.hidden[b.i] && hides(eye, spots, b) > (f?.to ? 0.03 : 0.08) ? 1 : 0
+          if (to === (f?.to ?? 0)) continue
+          changed = true
+          if (f) f.to = to; else this.fading.set(`${k}#${b.i}`, { of, tall: b, now: 0, to })
+        }
+      })
+      if (changed) this.drawGlass()
+    }
+    this.fading.forEach((f, k) => {
+      if (f.now === f.to) return
+      f.now = STILL.matches ? f.to : Math.min(1, Math.max(0, f.now + (f.to ? 0.1 : -0.1)))
+      if (Math.abs(f.now - f.to) < 0.01) f.now = f.to
+      const from = f.of.start[f.tall.i], n = f.of.start[f.tall.i + 1] - from
+      ;(f.of.away.array as Uint8Array).fill(Math.round(f.now * 255), from, from + n)
+      f.of.away.addUpdateRange(from, n); f.of.away.needsUpdate = true
+      if (!f.now) this.fading.delete(k)
+      this.dirty = true
+    })
+  }
+  private drawGlass() {
+    clear(this.glass)
+    const p: number[] = [], line: number[] = []
+    this.fading.forEach(({ of, tall: { i, ring, h }, to }) => {
+      if (!to) return
+      const all = of.geometry.getAttribute('position').array
+      for (let k = of.start[i] * 3; k < of.start[i + 1] * 3; k++) p.push(all[k])
+      ring.forEach(([x, y], j) => {
+        const [a, b] = ring[(j + ring.length - 1) % ring.length], [c, d] = ring[(j + 1) % ring.length], turn = Math.abs(Math.sin(Math.atan2(y - b, x - a) - Math.atan2(d - y, c - x)))
+        if (turn > 0.55) line.push(x, 0, -y, x, h, -y)
+      })
+    })
+    if (p.length) {
+      const g = new THREE.BufferGeometry().setAttribute('position', new THREE.Float32BufferAttribute(p, 3)), l = new THREE.BufferGeometry().setAttribute('position', new THREE.Float32BufferAttribute(line, 3))
+      this.glass.add(new THREE.Mesh(g, this.mats.glass), new THREE.LineSegments(l, this.mats.glassLine))
+    }
+    this.dirty = true
   }
   redraw(shadows = false) { if (shadows) this.shadows = true; this.dirty = true }
 
@@ -310,6 +373,7 @@ export class SiteScene {
     clear(this.design)
     this.lit.clear()
     if (d) drawDesign(this.design, d, use)
+    this.look.height = d ? Math.max(12, d.height) : 40
     this.rise = d && rise && !STILL.matches ? 0 : 1
     this.design.scale.y = Math.max(0.01, this.rise)
     this.redraw(true)
@@ -363,6 +427,12 @@ export class SiteScene {
     for (const r of tile.rail) deck(rail, r, 8, 14)
     add(park, this.mats.park); add(water, this.mats.water); add(road, this.mats.road); add(high, this.mats.high, true); add(rail, this.mats.rail, true)
     let buildings: Loaded['buildings'] = null
+    const tall: Tall[] = []
+    for (let i = 0, c = 0; i < tile.count.length; c += tile.count[i++] * 2) {
+      if (tile.height[i] < TALL) continue
+      const ring = Array.from({ length: tile.count[i] }, (_, j): Pt => [tile.corners[c + j * 2], tile.corners[c + j * 2 + 1]]), b = bounds([ring])
+      tall.push({ i, ring, box: [b[0], b[1], b[2], b[3]], h: tile.height[i] })
+    }
     if (tile.count.length) {
       buildings = buildingGeometry(tile)
       const mesh = new THREE.Mesh(buildings.geometry, this.mats.building)
@@ -374,7 +444,7 @@ export class SiteScene {
     const spots = treeSpots(tile), mesh = cityTrees(spots)
     if (mesh) group.add(mesh)
     this.city.add(group)
-    return { tile, group, buildings, trees: mesh && { mesh, spots, gone: new Set() } }
+    return { tile, group, buildings, tall, trees: mesh && { mesh, spots, gone: new Set() } }
   }
 
   /** Existing buildings that stand on the plot are assumed cleared, so hide them. */

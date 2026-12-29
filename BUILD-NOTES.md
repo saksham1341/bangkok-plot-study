@@ -9,7 +9,7 @@ Facts only: what broke, what the AI got wrong, how it was found, what the tool c
 | Work on it | `pnpm exec vite --port 5199` |
 | Finished build | `pnpm exec vite build`, then `pnpm exec vite preview --port 5198` |
 | All rule tests (about 30 s, or over a minute if the computer is busy) | `pnpm exec vitest run` |
-| Browser tests, with the finished build running on port 5198 | `node tests/flow.mjs` and `node tests/view.mjs` (set `ONLY` to `laptop` or `phone`), `node tests/break-it.mjs` (set `PART` to `plots`, `hands` or `screens`), `node tests/zones.mjs` (set `PART` to `0` or `1`), `node tests/examples.mjs`, `node tests/pick-zone.mjs`, `node tests/find-undo.mjs` (search, undo, view buttons), `node tests/failing.mjs` (what people see when something does not load), `node tests/early.mjs` (speed) |
+| Browser tests, with the finished build running on port 5198 | `node tests/flow.mjs` and `node tests/view.mjs` (set `ONLY` to `laptop` or `phone`), `node tests/break-it.mjs` (set `PART` to `plots`, `hands` or `screens`), `node tests/zones.mjs` (set `PART` to `0` or `1`), `node tests/examples.mjs`, `node tests/pick-zone.mjs`, `node tests/find-undo.mjs` (search, undo, view buttons), `node tests/towers.mjs` (a plot among towers), `node tests/failing.mjs` (what people see when something does not load), `node tests/early.mjs` (speed) |
 | Trace the zone map again (about 1 min; needs the scan in `sources/`) | see the top of `data/trace_all_zones.py` |
 | Make the list of places again | `data/fetch_districts.py`, then `data/fetch_landmarks.py`, then `data/build_places.py` (see the top of each) |
 | Put a build online (https://bangkok-plot-study.pages.dev) | `wrangler pages deploy dist --project-name bangkok-plot-study --branch main`, in WSL, where wrangler is signed in. Set `CLOUDFLARE_ACCOUNT_ID` to the personal account, because there are two. Takes about 2 min. |
@@ -59,9 +59,12 @@ Facts only: what broke, what the AI got wrong, how it was found, what the tool c
 | A click in the middle of the map while "Loading the map" was showing did nothing, because the message itself was in the way. The first failure on the live site was blamed on Cloudflare's 522 errors. | The flow test failing 1 time in 3 on the live site, then tracing the click |
 | Haze hid the plot in far views on a phone, and evening light was almost black. | Screenshots |
 
-## Tests, last run 29 Dec
+| Among towers, neighbouring buildings hid most of the plot and the design. The three examples stand among lower buildings, so none of our tests showed it. Tall buildings in the way now turn to glass, with their outline and shadow kept. | Drawing a plot by hand near Asok on the live site |
+| The road guess was too generous. A side counted as facing a road if one of three points on it was near. A plot on Asok Montri Road was given Sukhumvit Road (30 m) as well, though that road only passes one end of the side. Now a road must run along at least half of the side, within about 23 degrees of it. | The same hand-drawn plot |
 
-- 169 automated tests pass.
+## Tests, last run 30 Dec
+
+- 176 automated tests pass.
 - The limits of all 26 zones were read twice from the regulation, the second time without seeing the first reading. A test compares the two. They agree on every limit.
 - Half of the random plots are in พ.3, the rest in other zones or none.
 - Browser: a condo and an office on one plot in each of the 26 zones. No failed checks, no page errors.
@@ -74,6 +77,8 @@ Facts only: what broke, what the AI got wrong, how it was found, what the tool c
 - Browser, after the polish: places found by name and coordinates, a plot drawn there, undo and redo by button and keys, start over undone, on laptop and phone. With no 3D, no background map, no place list, no city tiles, no zone map or a broken link, the page says so or carries on, and stays usable.
 - Speed on this laptop (AMD built-in graphics, Edge without a window): turning the 3D view, typical frame 11 ms, worst 14 ms. Dragging a corner in 3D with the building updating, typical frame 4 ms, slowest 5% over 52 ms, worst 64 ms, with another heavy program open. Side by side under the same load, the version before the polish was about as fast.
 - Hosting trial on this computer, copying how Cloudflare says it serves files, with a slowed connection: a shared link shows its designs after about 0.6 s at 40 Mbit and 1 s at 10 Mbit. The first visit loads about 1.1 MB, plus the background map.
+- Road guess, on the real map: the Asok plot gets Asok Montri Road only, a corner plot gets both roads, and the examples keep their main roads. Of 1,000 random plots placed along real roads, more than 97% get a road in front.
+- Among towers at Asok: the garden on the plot is visible from the first view and after turning, on laptop and phone. Turning there is as fast as before (typical frame 11 ms).
 - Clicks and searches made while the map is still loading are tested too, with the background map held back.
 - Live site, 29 Dec: the full flow, search and undo, the examples, corners dragged by mouse and finger, rough handling and failed loading all pass on it. 420 of 420 randomly picked files load. A copied link opens the same design on a laptop and a simulated phone, settled after about 2.3 s on this connection. In the first few minutes after the site was created some files answered with error 522. That stopped by itself.
 
@@ -82,6 +87,7 @@ Facts only: what broke, what the AI got wrong, how it was found, what the tool c
 Screen
 - Plots with more than 40 corners have no handles in 3D or dots for their sides. Reshape them on the flat map.
 - The whole plot can be moved on the flat map, not in 3D.
+- Buildings under 18 m, raised roads and railways can still stand in front of the plot. Only taller buildings turn to glass.
 - Search knows districts, stations, roads, lanes and larger landmarks. It does not know house numbers, and some lanes only have a Thai name.
 - Street and park trees are for looks. They do not show where real trees stand.
 
@@ -103,6 +109,7 @@ Law
 Data
 - Zone areas are traced from the printed map. 90% of test points were within 24 m, the worst 47 m. The tool warns within 50 m of an edge. Borders that are only described in words, not printed, can be off by a further 25 m or so.
 - Eight small places where the border could not be settled carry a warning naming both zones. The largest is a strip on the south side of Sukhumvit Road, east of Soi 24 (ย.10 or ย.9).
+- Which side faces which road is a guess from the map, to be checked. A road that runs along less than half of a side is left out, and has to be set by hand.
 - Legal road widths come from the plan's lists where the road is named. Others are guesses to confirm.
 - Where a station's platform is not mapped, distance is measured to its centre point.
 - Building heights around the site are mostly estimates. They were not checked by hand near the examples.

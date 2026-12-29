@@ -102,7 +102,7 @@ export const band = (t: Tris, line: Pt[], width: number, z: number) => {
 export const UNKNOWN_HEIGHT = 5
 
 /** All buildings of a tile in one mesh. `start` says where each building's triangles begin, so single ones can be hidden. */
-export const buildingGeometry = (t: Tile): { geometry: BufferGeometry; edges: BufferGeometry; start: Uint32Array; hidden: Uint8Array } => {
+export const buildingGeometry = (t: Tile): { geometry: BufferGeometry; edges: BufferGeometry; start: Uint32Array; hidden: Uint8Array; away: BufferAttribute } => {
   const n = t.count.length
   const start = new Uint32Array(n + 1)
   let tris = 0
@@ -145,7 +145,10 @@ export const buildingGeometry = (t: Tile): { geometry: BufferGeometry; edges: Bu
   g.setAttribute('position', new BufferAttribute(pos, 3))
   g.setAttribute('normal', new BufferAttribute(nor, 3))
   g.setAttribute('color', new BufferAttribute(col, 3, true))
+  // 0 = solid, 255 = not drawn, because it stands in front of the plot.
+  const away = new BufferAttribute(new Uint8Array(tris * 3), 1, true)
+  g.setAttribute('away', away)
   const edges = new BufferGeometry()
   edges.setAttribute('position', new BufferAttribute(line, 3))
-  return { geometry: g, edges, start, hidden: new Uint8Array(n) }
+  return { geometry: g, edges, start, hidden: new Uint8Array(n), away }
 }
