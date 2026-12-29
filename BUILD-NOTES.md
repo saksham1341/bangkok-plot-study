@@ -12,6 +12,8 @@ Facts only: what broke, what the AI got wrong, how it was found, what the tool c
 | Browser tests, with the finished build running on port 5198 | `node tests/flow.mjs` and `node tests/view.mjs` (set `ONLY` to `laptop` or `phone`), `node tests/break-it.mjs` (set `PART` to `plots`, `hands` or `screens`), `node tests/zones.mjs` (set `PART` to `0` or `1`), `node tests/examples.mjs`, `node tests/pick-zone.mjs`, `node tests/find-undo.mjs` (search, undo, view buttons), `node tests/failing.mjs` (what people see when something does not load), `node tests/early.mjs` (speed) |
 | Trace the zone map again (about 1 min; needs the scan in `sources/`) | see the top of `data/trace_all_zones.py` |
 | Make the list of places again | `data/fetch_districts.py`, then `data/fetch_landmarks.py`, then `data/build_places.py` (see the top of each) |
+| Put a build online (https://bangkok-plot-study.pages.dev) | `wrangler pages deploy dist --project-name bangkok-plot-study --branch main`, in WSL, where wrangler is signed in. Set `CLOUDFLARE_ACCOUNT_ID` to the personal account, because there are two. Takes about 2 min. |
+| Test the live site | set `URL0=https://bangkok-plot-study.pages.dev/` before a browser test |
 | Hosting trial, after a build (starts its own server) | `node tests/hosted.mjs` |
 
 ## Mistakes the AI made, and how they were found
@@ -70,7 +72,8 @@ Facts only: what broke, what the AI got wrong, how it was found, what the tool c
 - Browser, after the move to labels on the view: every design of the three examples, 28 odd plots and bad links in every step, bad road widths, 87 fast clicks, 9 fast site changes, every rule opened, six more screen sizes from 320 to 1920 pixels wide, corners dragged in 3D by mouse, finger and keys, and the view turned 72 times. No page errors, no labels on top of each other.
 - Browser, after the polish: places found by name and coordinates, a plot drawn there, undo and redo by button and keys, start over undone, on laptop and phone. With no 3D, no background map, no place list, no city tiles, no zone map or a broken link, the page says so or carries on, and stays usable.
 - Speed on this laptop (AMD built-in graphics, Edge without a window): turning the 3D view, typical frame 11 ms, worst 14 ms. Dragging a corner in 3D with the building updating, typical frame 4 ms, slowest 5% over 52 ms, worst 64 ms, with another heavy program open. Side by side under the same load, the version before the polish was about as fast.
-- Hosting trial on this computer, copying how Cloudflare says it serves files, with a slowed connection: a shared link shows its designs after about 0.6 s at 40 Mbit and 1 s at 10 Mbit. The first visit loads about 1.1 MB, plus the background map. Not yet measured on the real site.
+- Hosting trial on this computer, copying how Cloudflare says it serves files, with a slowed connection: a shared link shows its designs after about 0.6 s at 40 Mbit and 1 s at 10 Mbit. The first visit loads about 1.1 MB, plus the background map.
+- Live site, 29 Dec: the full flow, search and undo, the examples, corners dragged by mouse and finger, rough handling and failed loading all pass on it. 420 of 420 randomly picked files load. A copied link opens the same design on a laptop and a simulated phone, settled after about 2.3 s on this connection. In the first few minutes after the site was created some files answered with error 522. That stopped by itself.
 
 ## Known limits
 

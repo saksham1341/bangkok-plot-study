@@ -120,7 +120,8 @@ Note from the AI (29 Dec): the assignment asks for a public code link, so the co
 way. That was the drawback given above for GitHub Pages. The choice stands unless Saksham changes it.
 
 **Public name: `bangkok-plot-study`** (29 Dec), for the site and the code. Saksham also approved publishing
-all the code, notes and history on GitHub. The code went public on 29 Dec; the site is not online yet.
+all the code, notes and history on GitHub. The code went public on 29 Dec; the site followed the same evening at
+https://bangkok-plot-study.pages.dev, on Saksham's personal Cloudflare account.
 
 ## D14. How people move through the tool (29 Dec)
 
