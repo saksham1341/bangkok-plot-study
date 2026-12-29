@@ -236,8 +236,8 @@ export class SiteScene {
       group.add(mesh)
     }
     const park = new Tris(), water = new Tris(), road = new Tris(), high = new Tris(), rail = new Tris()
-    for (const r of tile.green) if (r.length > 3) park.flat([r.slice(0, -1)], 0.02)
-    for (const w of tile.water) if (w.ring.length > 3) water.flat([w.ring.slice(0, -1)], 0.05)
+    for (const r of tile.green) park.ground(r.slice(0, -1), 0.02)
+    for (const w of tile.water) water.ground(w.ring.slice(0, -1), 0.05)
     for (const c of tile.canals) band(water, c, 6, 0.04)
     for (const r of tile.roads) if (r.high) deck(high, r.line, r.width, 13); else band(road, r.line, r.width, 0.1 + r.width / 200)
     for (const r of tile.rail) deck(rail, r, 8, 14)

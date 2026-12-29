@@ -3,7 +3,7 @@
  * Three.js has y pointing up, so a map point (x, y) at height z becomes (x, z, -y).
  */
 import { BufferAttribute, BufferGeometry, ShapeUtils, Vector2 } from 'three'
-import { parts, subtract, type Pt, type Ring, type Shape } from '../rules/geom'
+import { ccw, parts, subtract, type Pt, type Ring, type Shape } from '../rules/geom'
 import type { Slice } from '../rules/types'
 import type { Tile } from '../data/tiles'
 
@@ -21,6 +21,11 @@ export class Tris {
         for (const i of up ? [a, b, c] : [a, c, b]) this.v(all[i].x, all[i].y, z, shade)
     }
   }
+  /**
+   * One outer outline from the map tiles, such as a river, pond or park. The tiles hold only outer outlines, and
+   * about half run clockwise, which `flat` would take for a hole. So turn those round first.
+   */
+  ground(r: Ring, z: number) { if (r.length > 2) this.flat([ccw(r)], z) }
   /** Vertical faces round every ring. */
   walls(s: Shape, z0: number, z1: number, low = 1, high = 1) {
     for (const r of s) for (let i = 0; i < r.length; i++) {
