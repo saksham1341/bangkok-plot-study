@@ -157,3 +157,17 @@ Other offered: drawing and reshaping on the flat map only.
 **Saksham's reason:** "i like the flow of the platform, but the UI is still lacking. one can get lost /
 confused. we need to make it interactive right inside the 3d / 2d view, it should be the hero part of
 the page. data should live inside it."
+
+## D17. Polish to a paid product (29 Dec)
+
+**Choice: add finding a place, and undo and redo.** Picked from options. Not picked: a client report,
+and comparing designs side by side.
+
+**Choice: a refined architect's model for the 3D look.** A pale city with depth, soft shadows, sky, water
+and trees. Only their own building is drawn in detail. Other offered: a realistic city.
+
+**In Saksham's words:** "this flow and ui is better. now it needs polishing, make this an actual product
+grade someone pays for. fully professional end to end experience."
+
+Note from the AI: the place list is a file we made from open map data. What people type in the search box
+is not sent anywhere.

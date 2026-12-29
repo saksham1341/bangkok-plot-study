@@ -14,6 +14,7 @@ know for its zone, and the tool says how sure it is.
 
 1. **The view is the page.** The 3D scene or the flat map fills the screen, with labels on the plot and
    building: floor area, height, homes, parking, open space. Three designs with pass or fail (D16).
+   People can search for a place, and undo or redo any change (D17).
 2. **Why.** Every rule in plain words, with its value, clause, Thai text, translation and link. A
    switch between the strict and the looser reading where the law is unclear.
 3. **The working.** How each number was reached, the assumptions, and where the data came from.

@@ -5,24 +5,29 @@ import type { LonLat } from '../data/project'
 import { loadTile, tilesAround, type Tile } from '../data/tiles'
 import { bounds, pointInShape, segmentsTouch, type Pt, type Shape } from '../rules/geom'
 import type { Design, Side, Slice, Use } from '../rules/types'
-import { drawDesign } from './building'
+import { designMaterials, drawDesign } from './building'
+import { cityTrees, groundShade, shadeMesh, makeSky, makeWater, crown, setTree, treeSpots, type Spot } from './city'
 import { band, buildingGeometry, envelopeGeometry, Tris } from './meshes'
 
 export const COLOURS = {
-  sky: 0xe9eef0, ground: 0xd9dfde, road: 0xf7f8f7, high: 0xe9ebe9, rail: 0xc9d2d3, water: 0xb4d0d8, park: 0xc8d9bd, building: 0xffffff,
+  ground: 0xdadfda, road: 0xf8f8f5, high: 0xe6e6e0, rail: 0xc7ccca, park: 0xbfd0ab, building: 0xffffff, edge: 0x6d7c7a,
   plot: 0x0f5c5c, plotFill: 0xf6efe0, envelope: 0xf2a33a, envelopeLine: 0xb86f10,
 }
 export const SIDE_COLOURS: Record<Side['kind'], number> = { neighbour: 0x5d6b69, road: 0xd1495b, canal: 0x2f7f9d, river: 0x2f7f9d }
 
-interface Loaded { tile: Tile; group: THREE.Group; buildings: ReturnType<typeof buildingGeometry> | null }
+interface Loaded { tile: Tile; group: THREE.Group; buildings: ReturnType<typeof buildingGeometry> | null; trees: { mesh: THREE.InstancedMesh; spots: Spot[]; gone: Set<number> } | null }
 const VIEW = 700
+/** The user's system asks for less movement. */
+const STILL = matchMedia('(prefers-reduced-motion: reduce)')
 
 export class SiteScene {
   readonly scene = new THREE.Scene()
   readonly camera = new THREE.PerspectiveCamera(38, 1, 1, 6000)
   readonly renderer: THREE.WebGLRenderer
   readonly controls: OrbitControls
-  readonly sun = new THREE.DirectionalLight(0xfffaf0, 2.3)
+  readonly sun = new THREE.DirectionalLight(0xfff7ea, 2.6)
+  private fill = new THREE.HemisphereLight(0xe8f0fa, 0xc6c4ba, 1.45)
+  private sky = makeSky()
   /** Meshes for the proposed design; also what the download contains. */
   readonly design = new THREE.Group()
   private city = new THREE.Group()
@@ -37,16 +42,22 @@ export class SiteScene {
   private dirty = true
   private flight: { t: number; from: THREE.Vector3; to: THREE.Vector3; a: THREE.Vector3; b: THREE.Vector3 } | null = null
   private raf = 0
+  private shadows = true
+  private rise = 1
+  /** Size of the view, kept so that placing labels does not make the browser measure the page again. */
+  private size: [number, number] = [1, 1]
+  private shaded = 0
   private mats = {
     building: new THREE.MeshLambertMaterial({ color: COLOURS.building, vertexColors: true }),
     road: new THREE.MeshLambertMaterial({ color: COLOURS.road, side: THREE.DoubleSide }),
     high: new THREE.MeshLambertMaterial({ color: COLOURS.high, side: THREE.DoubleSide }),
     rail: new THREE.MeshLambertMaterial({ color: COLOURS.rail, side: THREE.DoubleSide }),
-    water: new THREE.MeshLambertMaterial({ color: COLOURS.water, side: THREE.DoubleSide }),
+    water: makeWater(this.sky.uniforms.horizon),
+    edge: new THREE.LineBasicMaterial({ color: COLOURS.edge, transparent: true, opacity: 0.3 }),
     park: new THREE.MeshLambertMaterial({ color: COLOURS.park, side: THREE.DoubleSide }),
     plot: new THREE.MeshLambertMaterial({ color: COLOURS.plotFill, side: THREE.DoubleSide }),
-    envelope: new THREE.MeshLambertMaterial({ color: COLOURS.envelope, transparent: true, opacity: 0.13, depthWrite: false, side: THREE.DoubleSide, emissive: COLOURS.envelope, emissiveIntensity: 0.35 }),
-    envelopeLine: new THREE.LineBasicMaterial({ color: COLOURS.envelopeLine, transparent: true, opacity: 0.5 }),
+    envelope: new THREE.MeshLambertMaterial({ color: COLOURS.envelope, transparent: true, opacity: 0.1, depthWrite: false, side: THREE.DoubleSide, emissive: COLOURS.envelope, emissiveIntensity: 0.35 }),
+    envelopeLine: new THREE.LineBasicMaterial({ color: COLOURS.envelopeLine, transparent: true, opacity: 0.42 }),
     ghost: new THREE.MeshBasicMaterial({ color: 0xd1495b, transparent: true, opacity: 0.1, depthWrite: false, side: THREE.DoubleSide }),
     ghostLine: new THREE.LineBasicMaterial({ color: 0xd1495b, transparent: true, opacity: 0.75 }),
     lit: new THREE.MeshBasicMaterial({ color: 0xf2a33a, transparent: true, opacity: 0.6, depthTest: false }),
@@ -57,6 +68,9 @@ export class SiteScene {
   private active = true
   /** Pixels covered by the bars at the top and bottom. */
   private safe = { top: 0, bottom: 0 }
+  /** How far the picture is shifted now, in pixels. It glides to its new place, and stays put while a corner is held. */
+  private shift = 0
+  held = false
   private ray = new THREE.Raycaster()
   /** Milliseconds spent on recent frames, for the speed check. */
   frames: number[] = []
@@ -64,17 +78,19 @@ export class SiteScene {
   constructor(private host: HTMLElement) {
     this.renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance', preserveDrawingBuffer: false })
     this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, 1.5))
+    // Only useful while writing shaders, and it makes the page wait for the graphics card at the start.
+    this.renderer.debug.checkShaderErrors = import.meta.env.DEV
     this.renderer.shadowMap.enabled = true
     this.renderer.shadowMap.type = THREE.PCFShadowMap
     this.renderer.shadowMap.autoUpdate = false
-    this.scene.background = new THREE.Color(COLOURS.sky)
-    this.scene.fog = new THREE.Fog(COLOURS.sky, 650, 1500)
+    this.scene.fog = new THREE.Fog(0xffffff, 520, 1450)
     host.appendChild(this.renderer.domElement)
 
-    this.scene.add(new THREE.HemisphereLight(0xf4f8ff, 0xb9c4c4, 1.6), this.sun, this.sun.target)
+    this.scene.add(this.sky.mesh, this.fill, this.sun, this.sun.target)
     this.sun.castShadow = true
     this.sun.shadow.mapSize.set(2048, 2048)
     this.sun.shadow.bias = -0.0006
+    this.sun.shadow.radius = 2.2
     this.sun.shadow.normalBias = 0.6
     this.setSun(135, 50)
 
@@ -96,20 +112,43 @@ export class SiteScene {
     ro.observe(host)
     this.stop = () => { cancelAnimationFrame(this.raf); ro.disconnect(); this.controls.dispose(); this.renderer.dispose(); this.renderer.domElement.remove() }
     this.resize()
+    this.warmUp()
     this.loop()
+  }
+  /**
+   * The first time a surface is drawn, the graphics card needs up to a second to prepare for it, and the page would freeze.
+   * So have it prepare everything in the background as soon as the page opens. Until then nothing is drawn, but the labels already follow.
+   */
+  private ready = false
+  private warmUp() {
+    const g = new THREE.Group(), shape = new THREE.BoxGeometry(1, 1, 1), n = shape.getAttribute('position').count, { edge, envelopeLine, ghostLine, ...solid } = this.mats
+    shape.setAttribute('color', new THREE.BufferAttribute(new Float32Array(n * 3).fill(1), 3))
+    for (const m of [...Object.values(solid), ...designMaterials(), edgeMaterial('road')]) g.add(new THREE.Mesh(shape, m))
+    for (const m of [edge, envelopeLine, ghostLine]) g.add(new THREE.LineSegments(shape, m))
+    for (const m of designMaterials()) g.add(new THREE.InstancedMesh(shape, m, 1))
+    const tree = cityTrees([[0, 0, 1]]), shade = shadeMesh(shape, new THREE.DataTexture(new Uint8Array(4), 1, 1))
+    g.add(tree!, shade)
+    this.scene.add(g)
+    const done = () => { if (this.ready) return; this.ready = true; this.scene.remove(g); this.redraw(true) }
+    this.renderer.compileAsync(this.scene, this.camera).then(done, done)
+    this.scene.remove(g)
+    setTimeout(done, 4000)
   }
   stop: () => void
 
   private resize() {
     const w = this.host.clientWidth || 1, h = this.host.clientHeight || 1
+    this.size = [w, h]
     this.renderer.setSize(w, h)
     this.camera.aspect = w / h
-    // Shift the picture so its middle is the middle of the free space between the bars.
-    this.camera.setViewOffset(w, h, 0, (this.safe.bottom - this.safe.top) / 2, w, h)
+    this.camera.setViewOffset(w, h, 0, this.shift, w, h)
     this.dirty = true
   }
   private loop = () => {
     this.raf = requestAnimationFrame(this.loop)
+    // Shift the picture so its middle is the middle of the free space between the bars.
+    const off = (this.safe.bottom - this.safe.top) / 2 - this.shift
+    if (off && !this.held) { this.shift += Math.abs(off) < 0.5 || STILL.matches || !this.ready ? off : off * 0.2; this.camera.setViewOffset(...this.size, 0, this.shift, ...this.size); this.dirty = true }
     if (this.flight) {
       const f = this.flight
       f.t = Math.min(1, f.t + 1 / 45)
@@ -119,24 +158,38 @@ export class SiteScene {
       if (f.t === 1) this.flight = null
       this.dirty = true
     }
+    if (this.rise < 1) {
+      this.rise = Math.min(1, this.rise + 1 / 32)
+      this.design.scale.y = Math.max(0.01, 1 - (1 - this.rise) ** 3)
+      this.redraw(true)
+    }
     this.controls.update()
     if (!this.dirty || !this.active) return
     this.dirty = false
+    if (!this.ready) { this.camera.updateMatrixWorld(); this.onFrame?.(); return }
+    // Haze starts behind the plot however far away the viewer stands, as on a phone.
+    const fog = this.scene.fog as THREE.Fog, far = this.camera.position.distanceTo(this.controls.target)
+    fog.near = Math.max(480, far + 160); fog.far = fog.near + 930
+    // The nearest thing drawn moves out with the viewer too. Otherwise river and ground, centimetres apart, flicker through each other from far away.
+    const near = Math.max(0.5, far * 0.02)
+    if (Math.abs(near / this.camera.near - 1) > 0.05) { this.camera.near = near; this.camera.updateProjectionMatrix() }
     const t = performance.now()
+    // Shadows are the slowest part. While things change quickly, renew them a few times a second and once at the end.
+    if (this.shadows && (t - this.shaded > 110 || this.rise < 1)) { this.renderer.shadowMap.needsUpdate = true; this.shadows = false; this.shaded = t } else if (this.shadows) this.dirty = true
     this.renderer.render(this.scene, this.camera)
     this.frames.push(performance.now() - t)
     if (this.frames.length > 240) this.frames.shift()
     this.onFrame?.()
   }
-  redraw(shadows = false) { if (shadows) this.renderer.shadowMap.needsUpdate = true; this.dirty = true }
+  redraw(shadows = false) { if (shadows) this.shadows = true; this.dirty = true }
 
   setActive(on: boolean) { this.active = on; this.dirty = true }
-  setSafe(top: number, bottom: number) { if (this.safe.top !== top || this.safe.bottom !== bottom) { this.safe = { top, bottom }; this.resize() } }
+  setSafe(top: number, bottom: number) { if (this.safe.top !== top || this.safe.bottom !== bottom) this.safe = { top, bottom } }
 
   /** Where a point lands on the screen, in pixels from the top left of the view. Null if it is behind the viewer. */
   project(x: number, y: number, z: number): Pt | null {
     const v = new THREE.Vector3(x, z, -y).project(this.camera)
-    return v.z > 1 ? null : [((v.x + 1) / 2) * this.host.clientWidth, ((1 - v.y) / 2) * this.host.clientHeight]
+    return v.z > 1 ? null : [((v.x + 1) / 2) * this.size[0], ((1 - v.y) / 2) * this.size[1]]
   }
   private aim(clientX: number, clientY: number) {
     const b = this.renderer.domElement.getBoundingClientRect()
@@ -153,6 +206,19 @@ export class SiteScene {
     this.aim(clientX, clientY)
     return this.ray.intersectObjects(this.design.children.filter((o) => !(o instanceof THREE.InstancedMesh)), false)[0]?.object.name ?? null
   }
+  /** Closer (below 1) or farther (above 1). */
+  zoom(by: number) {
+    const b = this.controls.target.clone(), d = this.camera.position.clone().sub(b), l = THREE.MathUtils.clamp(d.length() * by, this.controls.minDistance, this.controls.maxDistance)
+    this.go(b.clone().add(d.setLength(l)), b)
+  }
+  /** Turn until north is at the top. */
+  north() {
+    const b = this.controls.target.clone(), d = this.camera.position.clone().sub(b)
+    this.go(b.clone().add(new THREE.Vector3(0, d.y, Math.hypot(d.x, d.z))), b)
+  }
+  private go(to: THREE.Vector3, b: THREE.Vector3) {
+    if (STILL.matches) { this.flight = null; this.camera.position.copy(to); this.controls.target.copy(b); this.dirty = true } else this.flight = { t: 0, from: this.camera.position.clone(), to, a: this.controls.target.clone(), b }
+  }
   /** Which way the viewer looks, in radians, so that arrow keys can move things the way they appear. */
   heading() { return this.controls.getAzimuthalAngle() }
 
@@ -163,6 +229,13 @@ export class SiteScene {
     this.sun.target.position.set(c[0], 0, -c[1])
     this.sun.position.set(c[0] + d * Math.sin(a) * Math.cos(h), d * Math.sin(h), -c[1] - d * Math.cos(a) * Math.cos(h))
     this.sun.target.updateMatrixWorld()
+    // Low sun is warm and soft, high sun is white and hard. The haze at the horizon takes the same colour.
+    const day = THREE.MathUtils.smoothstep(altitude, 2, 38), mix = (out: THREE.Color, low: number, high: number) => out.set(low).lerp(new THREE.Color(high), day)
+    mix(this.sun.color, 0xffc48e, 0xfff7ea); this.sun.intensity = altitude <= 0 ? 0 : 1.9 + day * 0.8; this.fill.intensity = 1.75 - day * 0.25
+    const u = this.sky.uniforms
+    mix(u.horizon.value, 0xf3dfcd, 0xe8edee); mix(u.zenith.value, 0x9db3c9, 0xa6c4d8); mix(u.glow.value, 0xffa65c, 0xfff0d0)
+    u.sun.value.copy(this.sun.position).sub(this.sun.target.position).normalize()
+    this.scene.fog!.color.copy(u.horizon.value)
     const s = this.sun.shadow.camera, r = 380
     s.left = -r; s.right = r; s.top = r; s.bottom = -r; s.near = 50; s.far = 2200
     s.updateProjectionMatrix()
@@ -183,7 +256,7 @@ export class SiteScene {
     const tall = this.host.clientHeight || 1, free = Math.max(0.35, (tall - this.safe.top - this.safe.bottom) / tall)
     const half = Math.atan(Math.tan((this.camera.fov * Math.PI) / 360) * Math.min(free, this.camera.aspect * (this.host.clientWidth < 760 ? 1.05 : 0.8)))
     const to = b.clone().add(new THREE.Vector3(0.62, 0.46, 0.78).normalize().multiplyScalar((radius / Math.sin(half)) * 0.95))
-    if (instant) { this.camera.position.copy(to); this.controls.target.copy(b); this.dirty = true } else this.flight = { t: 0, from: this.camera.position.clone(), to, a: this.controls.target.clone(), b }
+    if (instant) { this.camera.position.copy(to); this.controls.target.copy(b); this.dirty = true } else this.go(to, b)
   }
 
   setPlot(plot: Pt[], sides: Side[], active: number | null) {
@@ -191,7 +264,7 @@ export class SiteScene {
     clear(this.plotGroup)
     if (plot.length >= 3) {
       const t = new Tris()
-      t.flat([plot], 0.24)
+      t.flat([plot], 0.32)
       const fill = new THREE.Mesh(t.geometry(), this.mats.plot)
       fill.receiveShadow = true
       this.plotGroup.add(fill)
@@ -232,10 +305,13 @@ export class SiteScene {
     this.redraw()
   }
 
-  setDesign(d: Design | null, use: Use) {
+  /** `rise`: let a new design grow out of the ground instead of appearing at once. */
+  setDesign(d: Design | null, use: Use, rise = false) {
     clear(this.design)
     this.lit.clear()
     if (d) drawDesign(this.design, d, use)
+    this.rise = d && rise && !STILL.matches ? 0 : 1
+    this.design.scale.y = Math.max(0.01, this.rise)
     this.redraw(true)
   }
 
@@ -251,16 +327,23 @@ export class SiteScene {
     const need = tilesAround(anchor, this.centre(), VIEW)
     const keys = new Set(need.map((t) => `${t.x}/${t.y}`))
     this.tiles.forEach((t, k) => { if (!keys.has(k)) { this.city.remove(t.group); clear(t.group); this.tiles.delete(k) } })
-    await Promise.all(need.map(async ({ x, y }) => {
+    let turnToBuild: Promise<unknown> = Promise.resolve()
+    const loaded = need.map(({ x, y }) => this.tiles.get(`${x}/${y}`)?.tile ?? loadTile(x, y, anchor).catch(() => null))
+    need.forEach(({ x, y }, i) => {
       const k = `${x}/${y}`
       if (this.tiles.has(k)) return
-      const tile = await loadTile(x, y, anchor).catch(() => null)
-      if (!tile || turn !== this.wanted || this.tiles.has(k)) return
-      this.tiles.set(k, this.buildTile(tile))
-      this.hideCovered()
-      this.redraw(true)
-    }))
-    if (turn === this.wanted) onTiles([...this.tiles.values()].map((t) => t.tile))
+      // One tile at a time, nearest first, with a breath in between, so the plot and the page stay quick while the city fills in.
+      turnToBuild = turnToBuild.then(async () => {
+        const tile = await loaded[i]
+        await new Promise((r) => setTimeout(r))
+        if (!tile || turn !== this.wanted || this.tiles.has(k)) return
+        this.tiles.set(k, this.buildTile(tile))
+        this.hideCovered()
+        this.redraw(true)
+      })
+    })
+    const all = await Promise.all(loaded)
+    if (turn === this.wanted) onTiles(all.filter((t) => t !== null))
   }
 
   private buildTile(tile: Tile): Loaded {
@@ -276,7 +359,7 @@ export class SiteScene {
     for (const r of tile.green) park.ground(r.slice(0, -1), 0.02)
     for (const w of tile.water) water.ground(w.ring.slice(0, -1), 0.05)
     for (const c of tile.canals) band(water, c, 6, 0.04)
-    for (const r of tile.roads) if (r.high) deck(high, r.line, r.width, 13); else band(road, r.line, r.width, 0.1 + r.width / 200)
+    for (const r of tile.roads) if (r.high) deck(high, r.line, r.width, 13); else band(road, r.line, r.width, 0.1 + r.width / 600)
     for (const r of tile.rail) deck(rail, r, 8, 14)
     add(park, this.mats.park); add(water, this.mats.water); add(road, this.mats.road); add(high, this.mats.high, true); add(rail, this.mats.rail, true)
     let buildings: Loaded['buildings'] = null
@@ -284,17 +367,33 @@ export class SiteScene {
       buildings = buildingGeometry(tile)
       const mesh = new THREE.Mesh(buildings.geometry, this.mats.building)
       mesh.castShadow = mesh.receiveShadow = true
-      group.add(mesh)
+      group.add(mesh, new THREE.LineSegments(buildings.edges, this.mats.edge))
+      const shade = groundShade(tile)
+      if (shade) group.add(shade)
     }
+    const spots = treeSpots(tile), mesh = cityTrees(spots)
+    if (mesh) group.add(mesh)
     this.city.add(group)
-    return { tile, group, buildings }
+    return { tile, group, buildings, trees: mesh && { mesh, spots, gone: new Set() } }
   }
 
   /** Existing buildings that stand on the plot are assumed cleared, so hide them. */
   private hideCovered() {
     if (this.plot.length < 3) return
     const [x0, y0, x1, y1] = bounds([this.plot]), shape: Shape = [this.plot]
-    this.tiles.forEach(({ tile, buildings }) => {
+    this.tiles.forEach(({ tile, buildings, trees }) => {
+      // Only trees near the plot can change, and only those that do change are written.
+      if (trees && tile.box[0] < x1 + 5 && tile.box[2] > x0 - 5 && tile.box[1] < y1 + 5 && tile.box[3] > y0 - 5 || trees?.gone.size) {
+        let changed = false
+        trees!.spots.forEach(([x, y, s], i) => {
+          const hide = x > x0 - 3 && x < x1 + 3 && y > y0 - 3 && y < y1 + 3 && [[x - 3, y - 3], [x + 3, y - 3], [x + 3, y + 3], [x - 3, y + 3], [x, y]].some((p) => pointInShape(p as Pt, shape))
+          if (hide === trees!.gone.has(i)) return
+          changed = true
+          if (hide) trees!.gone.add(i); else trees!.gone.delete(i)
+          setTree(trees!.mesh, i, x, y, hide ? 0 : s)
+        })
+        if (changed) { trees!.mesh.instanceMatrix.needsUpdate = true; this.redraw(true) }
+      }
       if (!buildings) return
       const pos = buildings.geometry.getAttribute('position') as THREE.BufferAttribute
       let c = 0, changed = false
@@ -321,6 +420,9 @@ export class SiteScene {
           changed = true
           // Hidden buildings are sunk far below the ground.
           for (let k = buildings.start[i]; k < buildings.start[i + 1]; k++) pos.setY(k, pos.getY(k) + (hide ? -5000 : 5000))
+          const e = buildings.edges.getAttribute('position') as THREE.BufferAttribute
+          for (let k = from; k < c; k++) e.setY(k, e.getY(k) + (hide ? -5000 : 5000))
+          e.needsUpdate = true
         }
       }
       if (changed) { pos.needsUpdate = true; this.redraw(true) }
@@ -346,7 +448,8 @@ const deck = (t: Tris, line: Pt[], width: number, z: number) => {
   }
 }
 export const clear = (g: THREE.Object3D) => {
-  g.traverse((o) => { const m = o as THREE.Mesh; m.geometry?.dispose() })
+  // Tree crowns share one shape and stay; a shade picture belongs to its own tile.
+  g.traverse((o) => { const m = o as THREE.Mesh, map = (m.material as THREE.MeshBasicMaterial | undefined)?.alphaMap; if (o instanceof THREE.InstancedMesh) o.dispose(); if (m.geometry !== crown) m.geometry?.dispose(); if (map) { map.dispose(); (m.material as THREE.Material).dispose() } })
   g.clear()
 }
 

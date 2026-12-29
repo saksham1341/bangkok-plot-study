@@ -1,5 +1,6 @@
 /** The four steps, in the order a developer thinks: which land, what on it, what fits, and why. */
 import { useEffect, useRef, type ReactNode } from 'react'
+import { Icon } from './Icon'
 import { useStore, type Step } from './store'
 
 export const STEPS: Record<Step, string> = { 1: 'Plot', 2: 'Roads and use', 3: 'Designs', 4: 'Rules' }
@@ -12,7 +13,7 @@ export const StepBar = ({ ready }: { ready: boolean }) => {
       <ol>
         {ALL.map((n) => (
           <li key={n}>
-            <button aria-current={step === n ? 'step' : undefined} data-done={(ready && n < step) || undefined} disabled={n > 1 && !ready} onClick={() => go(n)}><i>{n}</i><span>{STEPS[n]}</span></button>
+            <button aria-current={step === n ? 'step' : undefined} data-done={(ready && n < step) || undefined} disabled={n > 1 && !ready} onClick={() => go(n)}><i>{ready && n < step ? <Icon name="check" size={13} /> : n}</i><span>{STEPS[n]}</span></button>
           </li>
         ))}
       </ol>

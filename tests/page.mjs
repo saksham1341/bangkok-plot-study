@@ -27,7 +27,9 @@ export const read = (p) => p.evaluate(() => {
 export const clashes = (p) => p.evaluate(() => {
   const r = [...document.querySelectorAll('.pin')].filter((e) => e.style.visibility === 'visible').map((e) => ({ id: e.dataset.pin, b: e.getBoundingClientRect() })), out = []
   const top = document.querySelector('.bar-top').getBoundingClientRect().bottom, low = document.querySelector('.bar-bottom').getBoundingClientRect().top
+  const look = document.querySelector('.look')?.getBoundingClientRect()
   r.forEach((a, i) => {
+    if (look && a.b.right > look.left && a.b.bottom > look.top && a.b.top < look.bottom) out.push(`${a.id} on the view buttons`)
     if (a.b.left < -1 || a.b.right > innerWidth + 1 || a.b.top < top - 1 || a.b.bottom > low + 1) out.push(`${a.id} off the free area`)
     r.slice(i + 1).forEach((c) => { if (a.b.left < c.b.right - 1 && c.b.left < a.b.right - 1 && a.b.top < c.b.bottom - 1 && c.b.top < a.b.bottom - 1) out.push(`${a.id} on ${c.id}`) })
   })

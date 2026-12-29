@@ -1,6 +1,6 @@
 /** The flat map: draw a plot, drag its corners, and pick a side to label. */
 import type { Feature, FeatureCollection } from 'geojson'
-import { AttributionControl, Map as MapGL, NavigationControl, setWorkerUrl, type GeoJSONSource, type MapMouseEvent, type MapTouchEvent } from 'maplibre-gl'
+import { AttributionControl, Map as MapGL, Marker, setWorkerUrl, type GeoJSONSource, type MapMouseEvent, type MapTouchEvent } from 'maplibre-gl'
 import 'maplibre-gl/dist/maplibre-gl.css'
 import workerUrl from 'maplibre-gl/dist/maplibre-gl-worker.mjs?worker&url'
 import { useEffect, useRef, useState } from 'react'
@@ -26,7 +26,7 @@ export const mapRef: { current: MapGL | null; onMove: (() => void) | null } = { 
 export const PlotMap = ({ zones, active, footprint, safe }: { zones: FeatureCollection | null; active: boolean; footprint: Shape; safe: { top: number; bottom: number } }) => {
   const host = useRef<HTMLDivElement>(null)
   const map = useRef<MapGL | null>(null)
-  const [ready, setReady] = useState(false)
+  const [ready, setReady] = useState(false), [drawn, setDrawn] = useState(false)
   const [failed, setFailed] = useState(false)
   const s = useStore()
 
@@ -39,10 +39,10 @@ export const PlotMap = ({ zones, active, footprint, safe }: { zones: FeatureColl
     map.current = mapRef.current = m
     m.on('move', () => mapRef.onMove?.())
     m.touchZoomRotate.disableRotation()
-    m.addControl(new NavigationControl({ showCompass: false }), 'bottom-right')
     m.addControl(new AttributionControl({ compact: true }), 'bottom-left')
     m.on('zoom', () => { const z = m.getZoom() >= CLOSE; if (z !== useStore.getState().zoomed) useStore.getState().set({ zoomed: z }) })
     m.on('error', () => { if (!m.isStyleLoaded()) setFailed(true) })
+    m.once('load', () => setDrawn(true))
     // Not 'load': that waits for every background tile, and the plot should show at once.
     m.once('style.load', () => {
       const src = (id: string) => m.addSource(id, { type: 'geojson', data: empty })
@@ -133,7 +133,7 @@ export const PlotMap = ({ zones, active, footprint, safe }: { zones: FeatureColl
     })
     const key = (e: KeyboardEvent) => {
       const st = useStore.getState()
-      if (e.target instanceof HTMLInputElement || e.target instanceof HTMLSelectElement) return
+      if (e.target instanceof HTMLInputElement || e.target instanceof HTMLSelectElement || e.defaultPrevented) return
       if (e.key === 'Escape') st.set({ drawing: null, activeSide: null, activeCorner: null, open: null, rule: null })
       if (e.key === 'Enter' && st.drawing) st.finishDrawing()
       if ((e.key === 'Backspace' || e.key === 'Delete') && st.drawing) st.set({ drawing: st.drawing.slice(0, -1) })
@@ -166,6 +166,15 @@ export const PlotMap = ({ zones, active, footprint, safe }: { zones: FeatureColl
     set('design', show && !s.dragging ? parts(footprint).map((rings): F => ({ type: 'Feature', properties: {}, geometry: { type: 'Polygon', coordinates: rings.map((r) => [...r, r[0]].map(ll)) } })) : [])
   }, [ready, active, footprint, s.dragging, s.anchor, s.plot, s.sides, s.activeSide, s.activeCorner, s.drawing])
 
+  // Mark the place that was searched for.
+  useEffect(() => {
+    if (!s.found || !map.current) return
+    const el = document.createElement('div')
+    el.className = 'found-pin'; el.textContent = s.found.name
+    const k = new Marker({ element: el, anchor: 'bottom' }).setLngLat(s.found.at).addTo(map.current)
+    return () => { k.remove() }
+  }, [s.found])
+
   useEffect(() => { if (ready && zones) (map.current!.getSource('zones') as GeoJSONSource).setData(zones) }, [ready, zones])
 
   // Centre on the plot when a new one is loaded, or when the map comes up.
@@ -180,6 +189,7 @@ export const PlotMap = ({ zones, active, footprint, safe }: { zones: FeatureColl
 
   return (
     <div className="map" ref={host} role="application" aria-label="Map for drawing the plot">
+      {!drawn && !failed && active && <p className="wait">Loading the map</p>}
       {failed && <p className="map-note">The background map did not load. You can still draw and edit the plot.</p>}
     </div>
   )

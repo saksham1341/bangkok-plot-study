@@ -1,6 +1,7 @@
 import { whyFor } from '../rules/clauses'
 import type { Brief, Check, ClassResult, Site } from '../rules/types'
 import { int, m1 } from './format'
+import { Icon } from './Icon'
 
 /** The same space with one rule left out, to show what that rule does. */
 export interface Without { floorArea: number; tallest: number; now: ClassResult; /** True if the 3D view shows that space in red. */ drawn: boolean }
@@ -10,7 +11,7 @@ export const Checklist = ({ checks, rule, onPick }: { checks: Check[]; rule: str
   <ul className="checklist">
     {checks.map((c) => (
       <li key={c.id} data-pass={c.pass} data-open={rule === c.id || undefined}>
-        <button onClick={() => onPick(c.id)}><i aria-label={c.pass ? 'Pass' : 'Fail'}>{c.pass ? '✓' : '✕'}</i><span>{c.title}</span><b>{c.have}</b></button>
+        <button onClick={() => onPick(c.id)}><i role="img" aria-label={c.pass ? 'Pass' : 'Fail'}><Icon name={c.pass ? 'check' : 'close'} size={16} /></i><span>{c.title}</span><b>{c.have}</b></button>
       </li>
     ))}
   </ul>

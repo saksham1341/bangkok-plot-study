@@ -5,11 +5,12 @@ import { mapRef } from '../map/PlotMap'
 import type { Pt } from '../rules/geom'
 import { sceneRef } from '../scene/View3D'
 import { arrange, type Item } from './arrange'
+import { Icon, type IconName } from './Icon'
 import type { P3 } from './spots'
 import { useStore } from './store'
 
 export interface Label {
-  id: string; at: P3; head: ReactNode
+  id: string; at: P3; head: ReactNode; icon?: IconName
   /** Controls that are always there, next to the name. */
   tools?: ReactNode
   /** Shown when the label is open. */
@@ -43,25 +44,27 @@ export const Pins = ({ labels, open, onOpen, map, safe, tall, stale }: { labels:
     // The plot and building as they appear on the screen; the labels go to either side of it.
     const pts = plot.flatMap((p) => [at([p[0], p[1], 0]), ...(map ? [] : [at([p[0], p[1], tall * 0.6])])]).filter((p): p is Pt => !!p)
     const hub = pts.length ? { x0: Math.min(...pts.map((p) => p[0])), x1: Math.max(...pts.map((p) => p[0])), y0: Math.min(...pts.map((p) => p[1])), y1: Math.max(...pts.map((p) => p[1])) } : { x0: W / 2, x1: W / 2, y0: H / 2, y1: H / 2 }
-    const items: Item[] = [], spot = new Map<string, Pt>()
+    // Measure everything first and write afterwards, so the browser lays the page out once and not once per label.
+    const items: Item[] = [], spot = new Map<string, Pt>(), pins = new Map<string, HTMLElement>(), size = new Map<string, Pt>()
     for (const l of labels) {
       const p = at(l.at), pin = el.querySelector<HTMLElement>(`[data-pin="${CSS.escape(l.id)}"]`)
       if (!p || !pin) continue
-      spot.set(l.id, p); items.push({ id: l.id, x: p[0], y: l.top && map ? hub.y0 : p[1], w: pin.offsetWidth, h: pin.offsetHeight, top: l.top && l.id !== open, keep: l.keep || l.id === open })
+      const w = pin.offsetWidth, h = pin.offsetHeight
+      spot.set(l.id, p); pins.set(l.id, pin); size.set(l.id, [w, h]); items.push({ id: l.id, x: p[0], y: l.top && map ? hub.y0 : p[1], w, h, top: l.top && l.id !== open, keep: l.keep || l.id === open })
     }
     // On a phone an open label lies across the bottom, and the others stay above it.
-    const narrow = W < 760, sheet = narrow ? items.findIndex((i) => i.id === open) : -1, area = { x0: narrow ? 8 : 12, y0: safe.top + 8, x1: W - (narrow ? 8 : 12), y1: H - safe.bottom - 8 }
+    const narrow = W < 760, sheet = narrow ? items.findIndex((i) => i.id === open) : -1, area = { x0: narrow ? 8 : 12, y0: safe.top + 8, x1: W - (narrow ? 8 : 62), y1: H - safe.bottom - 8 }
     const low = sheet < 0 ? null : items.splice(sheet, 1)[0]
     if (low) area.y1 -= low.h + 8
     const out = arrange(items, area, hub, was.current, W < 980 && useStore.getState().step < 3)
     if (low) out.set(low.id, { x: (W - low.w) / 2, y: area.y1 + 8, side: 'left' })
     for (const l of labels) {
-      const pin = el.querySelector<HTMLElement>(`[data-pin="${CSS.escape(l.id)}"]`), lead = el.querySelector<SVGLineElement>(`[data-lead="${CSS.escape(l.id)}"]`), dot = el.querySelector<SVGCircleElement>(`[data-dot="${CSS.escape(l.id)}"]`), rule = el.querySelector<SVGLineElement>(`[data-rule="${CSS.escape(l.id)}"]`)
+      const pin = pins.get(l.id) ?? el.querySelector<HTMLElement>(`[data-pin="${CSS.escape(l.id)}"]`), [w, h] = size.get(l.id) ?? [0, 0], lead = el.querySelector<SVGLineElement>(`[data-lead="${CSS.escape(l.id)}"]`), dot = el.querySelector<SVGCircleElement>(`[data-dot="${CSS.escape(l.id)}"]`), rule = el.querySelector<SVGLineElement>(`[data-rule="${CSS.escape(l.id)}"]`)
       const o = out.get(l.id), p = spot.get(l.id), show = !!o && !!p
       if (pin) { pin.style.visibility = show ? 'visible' : 'hidden'; if (o) pin.style.transform = `translate(${Math.round(o.x)}px, ${Math.round(o.y)}px)` }
       lead?.setAttribute('visibility', show ? 'visible' : 'hidden'); dot?.setAttribute('visibility', show ? 'visible' : 'hidden')
       if (o && p && pin) {
-        const x = o.side === 'top' ? Math.max(o.x + 10, Math.min(p[0], o.x + pin.offsetWidth - 10)) : o.side === 'left' ? o.x + pin.offsetWidth : o.x, y = o.side === 'top' ? o.y + pin.offsetHeight : Math.max(o.y + 10, Math.min(p[1], o.y + pin.offsetHeight - 10))
+        const x = o.side === 'top' ? Math.max(o.x + 10, Math.min(p[0], o.x + w - 10)) : o.side === 'left' ? o.x + w : o.x, y = o.side === 'top' ? o.y + h : Math.max(o.y + 10, Math.min(p[1], o.y + h - 10))
         line(lead, [x, y], p); dot?.setAttribute('cx', `${p[0]}`); dot?.setAttribute('cy', `${p[1]}`)
       }
       const a = l.line && at(l.line[0]), b = l.line && at(l.line[1])
@@ -75,6 +78,8 @@ export const Pins = ({ labels, open, onOpen, map, safe, tall, stale }: { labels:
       k.style.visibility = p && !(a && b && len(a, b) < 44) ? 'visible' : 'hidden'
       if (p) k.style.transform = `translate(${p[0]}px, ${p[1]}px) translate(-50%, -50%)`
     })
+    const needle = document.querySelector<SVGElement>('.compass svg')
+    if (needle) needle.style.transform = `rotate(${map ? 0 : sceneRef.current?.heading() ?? 0}rad)`
   }, [])
 
   useLayoutEffect(place)
@@ -100,7 +105,7 @@ export const Pins = ({ labels, open, onOpen, map, safe, tall, stale }: { labels:
         return (
           <section key={l.id} className={l.top ? 'pin top' : 'pin'} data-pin={l.id} data-tone={l.tone} data-open={on || undefined} onPointerEnter={() => light(l)} onPointerLeave={() => light(null)}>
             <div className="pin-row">
-              {l.body ? <button className="pin-head" aria-expanded={on} onClick={() => onOpen(on ? null : l.id)}><span>{l.head}</span><i aria-hidden="true">{on ? '×' : '›'}</i></button> : <div className="pin-head">{l.head}</div>}
+              {l.body ? <button className="pin-head" aria-expanded={on} onClick={() => onOpen(on ? null : l.id)}>{l.icon && <Icon name={l.icon} />}<span>{l.head}</span><i>{on ? <Icon name="close" size={16} /> : <Icon name="chevron" size={14} />}</i></button> : <div className="pin-head">{l.icon && <Icon name={l.icon} />}<div>{l.head}</div></div>}
               {l.tools}
             </div>
             {on && l.body && <div className="pin-body">{l.body}</div>}
@@ -126,6 +131,8 @@ const Corners = () => {
     const from = sceneRef.current?.ground(x0, y0), at: Pt = isNew ? [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2] : a
     if (!from) return
     let moved = false
+    // The panel below may change height now. Keep the view still, or the ground would slide under the finger.
+    if (sceneRef.current) sceneRef.current.held = true
     if (!isNew) st.set({ activeCorner: i })
     const move = (q: globalThis.PointerEvent) => {
       if (q.pointerId !== id || (!moved && Math.hypot(q.clientX - x0, q.clientY - y0) < 3)) return
@@ -136,6 +143,7 @@ const Corners = () => {
     const end = (q: globalThis.PointerEvent) => {
       if (q.pointerId !== id) return
       window.removeEventListener('pointermove', move); window.removeEventListener('pointerup', end); window.removeEventListener('pointercancel', end)
+      if (sceneRef.current) sceneRef.current.held = false
       if (moved) st.set({ dragging: false })
     }
     window.addEventListener('pointermove', move); window.addEventListener('pointerup', end); window.addEventListener('pointercancel', end)

@@ -4,6 +4,7 @@ import { STOREYS } from '../rules/law'
 import type { Brief, ClassId, Design, Road, Side, Site, Study } from '../rules/types'
 import { RuleCard, type Without } from './Checklist'
 import { int, m1, m2, rai } from './format'
+import { Icon, type IconName } from './Icon'
 import { whyLess } from './naming'
 import type { Label } from './Pins'
 import { building, checkSpot, inner, mid, sideMid, type P3 } from './spots'
@@ -24,11 +25,11 @@ export const labelsFor = (step: number, f: Facts): Label[] => {
     const picks = useStore.getState().zone, z = f.zone && zoneText(f.zone, picks)
     const south = plot.reduce((m, p) => (p[0] < m[0] ? p : m), plot[0])
     if (f.zone && z && (step === 1 || (z.tone !== 'ok' && step === 3))) out.push({
-      id: 'zone', at: [south[0], south[1], 0.6], keep: z.tone !== 'ok', tone: z.tone === 'ok' ? undefined : 'check', body: <ZoneBox zone={f.zone} />,
+      id: 'zone', icon: 'zone', at: [south[0], south[1], 0.6], keep: z.tone !== 'ok', tone: z.tone === 'ok' ? undefined : 'check', body: <ZoneBox zone={f.zone} />,
       head: <><b>{f.brief.zone === 'none' ? 'No zone here' : `Zone ${f.brief.zone}`}</b><small>{picks && picks !== f.zone.id ? 'Chosen by you' : z.tone === 'ok' ? 'See what it allows' : f.brief.zone === 'none' ? 'City plan limits not applied' : z.tone === 'stop' ? 'Government land' : 'Check with the city'}</small></>,
     })
   }
-  if (step === 1 && study.fix !== 'plot') out.push({ id: 'size', at: [c[0], c[1], 0.6], head: <span className="size"><strong>{m2(study.plotArea)}</strong><small>{rai(study.plotArea)}</small></span> })
+  if (step === 1 && study.fix !== 'plot') out.push({ id: 'size', icon: 'area', at: [c[0], c[1], 0.6], head: <span className="size"><strong>{m2(study.plotArea)}</strong><small>{rai(study.plotArea)}</small></span> })
   if (step < 3 && study.best) out.push({ id: 'most', at: roof, top: true, keep: true, head: <span className="live"><small>Most the rules allow</small><b className="most">{m2(study.best.maxFloorArea)}</b>{!f.small && <small className="why">{study.best.caps[0].why}.</small>}</span>, body: <Limits {...f} /> })
   if (step === 2) out.push(...roads(site))
   if (step === 3) out.push(...facts(f, d, b, roof))
@@ -40,7 +41,7 @@ export const labelsFor = (step: number, f: Facts): Label[] => {
 const roads = (site: Site): Label[] => {
   const { roads, sides, plot } = site, on = useStore.getState().activeSide, c = mid(plot)
   const out: Label[] = roads.map((r) => ({
-    id: `road-${r.id}`, keep: true, at: up(sideMid(plot, sides, (s) => s.kind === 'road' && s.road === r.id), [c[0], c[1], 0]), tone: r.basis === 'guess' ? 'check' as const : undefined,
+    id: `road-${r.id}`, icon: 'road' as IconName, keep: true, at: up(sideMid(plot, sides, (s) => s.kind === 'road' && s.road === r.id), [c[0], c[1], 0]), tone: r.basis === 'guess' ? 'check' as const : undefined,
     head: <><b>{r.name}</b><small>{r.basis === 'guess' ? 'Our guess, please check' : 'Legal width'}</small></>, tools: <Width road={r} />, body: <RoadMore road={r} />,
   }))
   if (on !== null && plot[on]) {
@@ -100,16 +101,16 @@ const facts = (f: Facts, d: Design | null, b: ReturnType<typeof building> | null
   const what = brief.use === 'condo' ? plural(d.homes, 'home') : brief.use === 'hotel' ? plural(d.homes, 'room') : m2(d.mainArea)
   return [
     {
-      id: 'area', at: roof, top: true, keep: true, body: <><p className="why">{best.caps[0].why}.</p>{less && <p className="note">{less}</p>}<Limits {...f} /></>,
-      head: <span className="live"><b>{m2(d.floorArea)}</b><small>{Math.round((100 * d.floorArea) / best.maxFloorArea)}% of the <span className="most">{m2(best.maxFloorArea)}</span> the rules allow</small></span>,
+      id: 'area', at: roof, top: true, keep: true, body: <>{less && <p className="why">{less}</p>}<Limits {...f} /></>,
+      head: <span className="live"><b>{m2(d.floorArea)}</b><small>{Math.round((100 * d.floorArea) / best.maxFloorArea)}% of the <span className="most">{m2(best.maxFloorArea)}</span> the rules allow</small><span className="used"><span style={{ width: `${Math.min(100, (100 * d.floorArea) / best.maxFloorArea)}%` }} /></span></span>,
     },
-    { id: 'tall', at: b.head, line: [b.foot, b.head], head: <><b>{m1(d.height)} tall</b><small>{plural(d.floors.length, 'floor')}</small></>, body: <Storey use={brief.use} /> },
+    { id: 'tall', icon: 'height', at: b.head, line: [b.foot, b.head], head: <><b>{m1(d.height)} tall</b><small>{plural(d.floors.length, 'floor')}</small></>, body: <Storey use={brief.use} /> },
     {
-      id: 'main', at: b.main, parts: ['floors'], head: <><b>{what}</b><small>{brief.use === 'condo' ? `${brief.homeSize} m² each on average` : brief.use === 'hotel' ? `${brief.hotelAreaPerRoom} m² of building each` : 'of office floors'}</small></>,
+      id: 'main', icon: brief.use === 'condo' ? 'home' : brief.use === 'hotel' ? 'bed' : 'desk', at: b.main, parts: ['floors'], head: <><b>{what}</b><small>{brief.use === 'condo' ? `${brief.homeSize} m² each on average` : brief.use === 'hotel' ? `${brief.hotelAreaPerRoom} m² of building each` : 'of office floors'}</small></>,
       body: brief.use === 'office' ? <p className="note">Office floors before corridors and lifts are taken off.</p> : <HomeSize use={brief.use} />,
     },
-    { id: 'parking', at: b.parking, parts: ['parking', 'entrance floor'], head: <><b>{plural(d.parking.provided, 'car')}</b><small>{d.parking.needed ? `law asks for ${int(d.parking.needed)}` : 'none required'}</small></>, body: <p className="note">{parked ? `${plural(parked, 'floor')} of parking.` : 'Parking is on the ground floor.'} It counts as floor area.</p> },
-    ...(green ? [{ id: 'open', at: [green[0], green[1], 0.6] as P3, parts: ['planting', 'driveway'], head: <><b>{m2(d.openArea)} open</b><small>building covers {Math.round((100 * d.footprintArea) / study.plotArea)}%</small></>, body: <p className="note">The rules ask for at least {m2(best.openSpace)} of open space, half of it planted.</p> }] : []),
+    { id: 'parking', icon: 'car', at: b.parking, parts: ['parking', 'entrance floor'], head: <><b>{plural(d.parking.provided, 'car')}</b><small>{d.parking.needed ? `law asks for ${int(d.parking.needed)}` : 'none required'}</small></>, body: <p className="note">{parked ? `${plural(parked, 'floor')} of parking.` : 'Parking is on the ground floor.'} It counts as floor area.</p> },
+    ...(green ? [{ id: 'open', icon: 'tree' as IconName, at: [green[0], green[1], 0.6] as P3, parts: ['planting', 'driveway'], head: <><b>{m2(d.openArea)} open</b><small>building covers {Math.round((100 * d.footprintArea) / study.plotArea)}%</small></>, body: <p className="note">The rules ask for at least {m2(best.openSpace)} of open space, half of it planted.</p> }] : []),
   ]
 }
 const Storey = ({ use }: { use: Brief['use'] }) => {
@@ -157,7 +158,7 @@ const rules = (f: Facts, d: Design, picked: Proposal): Label[] => {
     const s = checkSpot(c, d, f.site.plot, f.site.sides), on = c.id === open
     return {
       id: c.id, at: s.at, line: s.line, top: c.id === 'far', keep: !c.pass, tone: c.pass ? 'pass' : 'fail',
-      head: <><b><span className="mark" aria-label={c.pass ? 'Pass' : 'Fail'}>{c.pass ? '✓' : '✕'}</span> {on ? c.title : SHORT[c.id] ?? (c.id === 'strip' ? c.title.replace(/ beside .*/, ' by the road') : c.title)}</b><small>{c.have}</small></>,
+      head: <><b><span className="mark" aria-label={c.pass ? 'Pass' : 'Fail'}><Icon name={c.pass ? 'check' : 'close'} size={15} /></span> {on ? c.title : SHORT[c.id] ?? (c.id === 'strip' ? c.title.replace(/ beside .*/, ' by the road') : c.title)}</b><small>{c.have}</small></>,
       body: <RuleCard check={c} site={f.site} brief={f.brief} tall={d.cls === 'tall'} without={f.without} />,
     }
   })

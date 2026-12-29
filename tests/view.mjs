@@ -6,10 +6,14 @@ const run = async (name, opt) => {
   await p.goto(HOME); await example(p); await p.waitForTimeout(2600); await settled(p)
   const c = await p.context().newCDPSession(p), touch = (type, x, y) => c.send('Input.dispatchTouchEvent', { type, touchPoints: type === 'touchEnd' ? [] : [{ x, y }] })
   const drag = async (sel, dx, dy) => {
-    const k = await p.locator(sel).boundingBox(), x = k.x + k.width / 2, y = k.y + k.height / 2, seen = new Set()
+    const k = await p.locator(sel).boundingBox(), x = k.x + k.width / 2, y = k.y + k.height / 2, seen = new Set(), path = [], at = () => p.evaluate(() => document.querySelector('.knob[data-on]')?.dataset.at.split(',').map(Number))
+    const start = (await p.locator(sel).getAttribute('data-at')).split(',').map(Number)
     if (opt.hasTouch) await touch('touchStart', x, y); else { await p.mouse.move(x, y); await p.mouse.down() }
     await p.evaluate(() => { window.__f = []; let l = performance.now(); const g = () => { const t = performance.now(); window.__f.push(t - l); l = t; window.__r = requestAnimationFrame(g) }; g() })
-    for (let i = 1; i <= 50; i++) { const q = [x + (dx * i) / 50, y + (dy * i) / 50]; if (opt.hasTouch) await touch('touchMove', ...q); else await p.mouse.move(...q); if (i % 10 === 0) seen.add((await read(p)).most) }
+    for (let i = 1; i <= 50; i++) { const q = [x + (dx * i) / 50, y + (dy * i) / 50]; if (opt.hasTouch) await touch('touchMove', ...q); else await p.mouse.move(...q); if (i % 10 === 0) { seen.add((await read(p)).most); path.push(await at()) } }
+    // Equal finger steps must move the corner by about equal steps, or the view slid under the finger.
+    const steps = path.slice(1).map((q, i) => Math.hypot(q[0] - path[i][0], q[1] - path[i][1])); want(Math.max(...steps) < 2 * Math.min(...steps) + 0.3, `corner did not stay under the pointer: ${steps.map((v) => v.toFixed(1))} m`)
+    const first = Math.hypot(path[0][0] - start[0], path[0][1] - start[1]); want(first < 2 * steps[0] + 0.3, `corner jumped ${first.toFixed(1)} m when grabbed`)
     const f = await p.evaluate(() => { cancelAnimationFrame(window.__r); const f = window.__f.slice(2).sort((a, b) => a - b); return `median ${f[f.length >> 1].toFixed(1)}, 95% ${f[Math.floor(f.length * 0.95)].toFixed(1)}, worst ${f.at(-1).toFixed(0)} ms` })
     if (opt.hasTouch) await touch('touchEnd'); else await p.mouse.up()
     const t = Date.now(); await settled(p); return { seen: seen.size, f, settle: Date.now() - t }
@@ -43,12 +47,14 @@ const run = async (name, opt) => {
   // Turn, tilt and zoom in every step.
   let turns = 0; const hit = new Set()
   for (const k of [1, 2, 3, 4]) {
-    await step(p, k); await p.click('.tools button[aria-label=Recentre]'); await p.waitForTimeout(800)
+    await step(p, k); await p.click('button[aria-label=Recentre]'); await p.waitForTimeout(800)
     for (let i = 0; i < 9; i++) {
+      // Wait until the view has come to rest, or a corner can slide under the pointer just before the press.
+      await p.waitForFunction(() => { const t = document.querySelector('.pins circle')?.getAttribute('cx'), same = t === window.__at; window.__at = t; return same }, null, { polling: 80 })
       const from = [V.width * 0.5, V.height * 0.62], ok = await p.evaluate(([x, y]) => document.elementFromPoint(x, y)?.tagName === 'CANVAS', from)
       if (ok && !opt.hasTouch) { await p.mouse.move(...from); await p.mouse.down(); await p.mouse.move(from[0] + 150, from[1] + (i % 3) * 30 - 30, { steps: 4 }); await p.mouse.up(); if (i % 4 === 3) await p.mouse.wheel(0, i > 4 ? 500 : -500) }
       else if (ok) { await touch('touchStart', ...from); for (let q = 1; q < 5; q++) await touch('touchMove', from[0] + q * 24, from[1]); await touch('touchEnd') }
-      await p.waitForTimeout(120); turns++; for (const q of await clashes(p)) hit.add(`step ${k}: ${q}`)
+      await p.waitForTimeout(120); turns++;  for (const q of await clashes(p)) hit.add(`step ${k}: ${q}`)
     }
   }
   if (hit.size) bad.push(...hit); console.log(name, '| turned the view', turns, 'times | errors', bad.length ? bad : 'none')

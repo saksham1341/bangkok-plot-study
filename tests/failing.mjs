@@ -1,0 +1,20 @@
+/** What people see when something does not work: no 3D, no background map, no place list, no city tiles, a broken link. The tool must say so and stay usable. */
+import { box, HOME, launch, link, OUT, page, read, settled, step } from './page.mjs'
+const b = await launch(), bad = [], L = { viewport: { width: 1366, height: 768 } }, want = (ok, what) => { if (!ok) bad.push(what) }
+const run = async (name, before, body, start = HOME) => {
+  const seen = [], p = await page(b, L, seen)
+  try { await before(p); await p.goto(start); await body(p) } catch (e) { bad.push(`${name}: ${e.message.slice(0, 200)}`) }
+  const crash = seen.filter((x) => x.startsWith('page error')); if (crash.length) bad.push(`${name}: ${crash}`); await p.screenshot({ path: `${OUT}/fail-${name}.png` }); await p.context().close(); console.log(name, 'done')
+}
+const plot = link(box(50, 40))
+await Promise.all([
+  run('no-3d', (p) => p.addInitScript(() => { const g = HTMLCanvasElement.prototype.getContext; HTMLCanvasElement.prototype.getContext = function (k, o) { return /webgl/.test(k) && !this.closest('.map') && !this.className.includes('maplibre') && !window.__map ? null : g.call(this, k, o) } }), async (p) => {
+    await p.waitForSelector('.tools'); await settled(p); await step(p, 4); await p.waitForTimeout(500); want((await p.getAttribute('.app', 'data-view')) === '2d', 'no 3D: should show the flat map'); want(await p.locator('.segmented button:text("3D")').isDisabled(), 'no 3D: the button should be off'); want((await p.locator('.pin').count()) > 2, 'no 3D: labels missing')
+  }, plot),
+  run('no-map', (p) => p.route(/openfreemap/, (r) => r.abort()), async (p) => { await p.waitForSelector('.map-note'); await p.click('.examples button >> nth=0'); await p.waitForTimeout(800); await step(p, 3); await settled(p); want(!!(await read(p)).cards, 'no map: designs missing') }),
+  run('no-places', (p) => p.route(/places\.json/, (r) => r.abort()), async (p) => { await p.click('.search input'); await p.keyboard.type('asok'); await p.waitForFunction(() => /did not load/.test(document.querySelector('.found p')?.textContent)); await p.fill('.search input', '13.7083, 100.5355'); await p.waitForSelector('.found li'); await p.unroute(/places\.json/); await p.fill('.search input', 'asok'); await p.waitForSelector('.found li', { timeout: 6000 }) }),
+  run('no-city', (p) => p.route(/tiles\/\d+\/\d+\.bin/, (r) => r.abort()), async (p) => { await settled(p); await step(p, 3); want(!!(await read(p)).cards, 'no city: designs missing'); await p.waitForTimeout(1500); want(!(await p.locator('.wait:visible').count()), 'no city: still says it is loading') }, plot),
+  run('no-zones', (p) => p.route(/(zones|stations)\.json/, (r) => r.abort()), async (p) => { await settled(p); await step(p, 3); await p.waitForTimeout(500); want(!!(await read(p)).cards, 'no zones: designs missing') }, plot),
+  run('bad-link', async () => {}, async (p) => { await p.waitForFunction(() => /could not be read/.test(document.querySelector('.notice')?.textContent)) }, HOME + '#garbage'),
+])
+console.log('errors', bad.length ? bad : 'none'); await b.close()

@@ -13,6 +13,8 @@ export interface RoadName {
   from: string; to: string; ref: string
 }
 export interface Tile {
+  /** West, south, east and north edge, in local metres. */
+  box: [number, number, number, number]
   roads: { width: number; high: boolean; name: RoadName | null; line: Pt[] }[]
   rail: Pt[][]
   water: { river: boolean; ring: Pt[] }[]
@@ -72,6 +74,7 @@ const parse = (buf: ArrayBuffer, x: number, y: number, o: LonLat): Tile => {
   const corners = new Float32Array(total * 2)
   for (let i = 0; i < total * 2; i += 2, p += 4) { corners[i] = ox + v.getInt16(p, true) * kx; corners[i + 1] = oy + v.getInt16(p + 2, true) * ky }
   return {
+    box: [ox, oy, ...toLocal(o, west(x + 1), south(y - 1))],
     roads: j.r.map((r: number[]) => ({ width: r[0], high: !!r[1], name: r[2] < 0 ? null : names[r[2]], line: line(r, 3) })),
     rail: j.l.map((r: number[]) => line(r, 0)), canals: j.c.map((r: number[]) => line(r, 0)), green: j.g.map((r: number[]) => line(r, 0)),
     water: j.w.map((r: number[]) => ({ river: !!r[0], ring: line(r, 1) })),

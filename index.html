@@ -5,10 +5,21 @@
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <meta name="description" content="Draw a plot in Bangkok and see what the law lets you build, in 3D among the real buildings." />
     <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><path d='M4 28V14l8-4v4l8-6v20z' fill='%230f5c5c'/><path d='M20 28V12l8 4v12z' fill='%23f2a33a'/></svg>" />
+    <meta name="theme-color" content="#0f5c5c" />
+    <meta property="og:title" content="Plot study, Bangkok" />
+    <meta property="og:description" content="Draw a plot in Bangkok and see what the law lets you build, in 3D among the real buildings." />
+    <meta property="og:type" content="website" />
     <title>Plot study, Bangkok</title>
+    <style>
+      .boot { position: fixed; inset: 0; display: grid; place-content: center; justify-items: center; gap: 14px; background: #e8edee; color: #566461; font: 14px system-ui, sans-serif; }
+      .boot svg { animation: boot 1.2s ease-in-out infinite alternate; } @keyframes boot { from { opacity: 0.45; } }
+    </style>
   </head>
   <body>
-    <div id="root"></div>
+    <div id="root">
+      <div class="boot"><svg width="52" height="52" viewBox="0 0 32 32" aria-hidden="true"><path d="M4 28V14l8-4v4l8-6v20z" fill="#0f5c5c" /><path d="M20 28V12l8 4v12z" fill="#f2a33a" /></svg><span>Opening Plot study</span></div>
+    </div>
+    <noscript>Plot study needs JavaScript to draw the map and work out what the rules allow.</noscript>
     <script type="module" src="/src/main.tsx"></script>
   </body>
 </html>

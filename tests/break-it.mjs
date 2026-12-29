@@ -25,11 +25,11 @@ if (part === 'hands') {
   await p.goto(HOME); await example(p); await p.waitForTimeout(1800)
   // Draw a plot by hand, with a double click on the way and undo.
   await p.click('text=Draw a new plot'); await p.waitForTimeout(700); for (const q of [[620, 280], [830, 300], [815, 500], [610, 490]]) { await p.mouse.click(...q); await p.waitForTimeout(380) }
-  await p.click('text=Undo'); await p.mouse.click(605, 485); await p.waitForTimeout(380); await p.mouse.click(620, 280); await p.waitForTimeout(2200)
+  await p.click('.tray >> text=Undo'); await p.mouse.click(605, 485); await p.waitForTimeout(380); await p.mouse.click(620, 280); await p.waitForTimeout(2200)
   await step(p, 3); await show('drawn by hand', p); await p.screenshot({ path: `${OUT}/drawn.png` }); await step(p, 2)
   const faces = []; for (let i = 0; i < (await p.locator('.knob.side').count()); i++) { await p.locator('.knob.side').nth(i).evaluate((e) => e.click()); faces.push(await p.locator('.sides select').evaluate((e) => e.selectedOptions[0].textContent)) } console.log('sides', faces.join(', '))
   // One corner, then Escape.
-  await step(p, 1); await p.click('text=Draw a new plot'); await p.mouse.click(400, 300); console.log('finish off with 1 corner', await p.locator('text=Finish').isDisabled()); await p.keyboard.press('Escape'); await show('after Escape', p)
+  await step(p, 1); await p.click('text=Draw a new plot'); await p.mouse.click(400, 300); console.log('finish off with 1 corner', await p.locator('.tray .primary').isDisabled()); await p.keyboard.press('Escape'); await show('after Escape', p)
   await example(p); await p.waitForTimeout(900); await step(p, 2)
   const w = p.locator('.road input[type=number]').first(); for (const v of ['', '0', '-5', '1e9', '7.25', '30']) { await w.fill(v); await p.waitForTimeout(200); await show(`road width "${v}"`, p) }
   for (let i = 0; i < 40; i++) await p.click(`.tray .segmented button >> nth=${i % 3}`, { noWaitAfter: true, delay: 0 })
@@ -39,7 +39,7 @@ if (part === 'hands') {
   // Open every rule from the list: each gets its own label on the building.
   await step(p, 4); const n = await p.locator('.checklist li').count()
   for (let i = 0; i < n; i++) { await p.click('.tray .pop summary >> nth=0'); await p.click(`.checklist button >> nth=${i}`); await p.waitForTimeout(80); const e = await p.evaluate(() => [document.querySelector('.pin[data-open] b')?.textContent, document.querySelector('.pin[data-open]')?.style.visibility, document.querySelector('.effect')?.textContent, document.querySelectorAll('.clause figure').length]); console.log('  rule', JSON.stringify(e)); if (e[1] !== 'visible') errors.push(`rule ${i} has no label`); const c = await clashes(p); if (c.length) errors.push(`${e[0]}: ${c}`) }
-  await p.click('text=Copy link'); console.log('notice', await p.locator('.notice').innerText())
+  await p.click('text=Copy link'); await p.waitForFunction(() => /Link copied/.test(document.querySelector('.notice')?.textContent), null, { timeout: 3000 }).catch(() => errors.push('no message after Copy link')); console.log('notice', await p.locator('.notice').innerText())
 }
 if (part === 'screens') for (const [n, w, h] of [['small-phone', 320, 568], ['phone', 360, 640], ['sideways-phone', 740, 360], ['tablet', 820, 1100], ['short', 1024, 600], ['wide', 1920, 1080]]) {
   const q = await page(b, { viewport: { width: w, height: h }, ...(w < 760 ? { hasTouch: true, isMobile: true, deviceScaleFactor: 2 } : {}) }, errors); await q.goto(HOME); await example(q); await q.waitForTimeout(1700)

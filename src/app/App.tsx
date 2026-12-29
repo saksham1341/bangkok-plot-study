@@ -3,16 +3,20 @@ import { loadStations, nearestStation, type Station } from '../data/stations'
 import { suggest } from '../data/suggest'
 import type { Tile } from '../data/tiles'
 import { loadZones, ZONE_KEY, zoneFeatures, zoneStatus, type Zones } from '../data/zones'
-import { PlotMap } from '../map/PlotMap'
+import { mapRef, PlotMap } from '../map/PlotMap'
 import { SHAPING } from '../rules/clauses'
 import { study as work } from '../rules/envelope'
 import type { Brief, Site, Study } from '../rules/types'
 import { sunAt } from '../scene/sun'
 import { saveModel } from '../scene/download'
-import { View3D } from '../scene/View3D'
+import { sceneRef, View3D } from '../scene/View3D'
+import { Help } from './Help'
+import { redo, undo, useHistory } from './history'
+import { Icon } from './Icon'
 import { labelsFor } from './labels'
 import { nameOf } from './naming'
 import { Pins, type Safe } from './Pins'
+import { Search } from './Search'
 import { pack, unpack } from './share'
 import { Ask, StepBar, STEPS } from './Steps'
 import { SunPanel } from './SunPanel'
@@ -37,6 +41,8 @@ export const App = () => {
   const [stations, setStations] = useState<Station[]>([])
   const [envelope, setEnvelope] = useState(true)
   const [building, setBuilding] = useState(true)
+  const [no3d, setNo3d] = useState(false), [city, setCity] = useState<unknown>(null), [copied, setCopied] = useState(false)
+  const past = useHistory((h) => h.past.length), future = useHistory((h) => h.future.length)
   // The bars at the top and bottom cover part of the view, so the view and the labels keep clear of them.
   const top = useRef<HTMLDivElement>(null), bottom = useRef<HTMLDivElement>(null), [safe, setSafe] = useState<Safe>({ top: 70, bottom: 150 }), [small, setSmall] = useState(innerWidth < 760)
   useLayoutEffect(() => {
@@ -47,9 +53,16 @@ export const App = () => {
   }, [])
 
   useEffect(() => { loadStations().then(setStations, () => setStations([])); loadZones().then(setZones, () => setZones(null))
-    if (!opened && location.hash.length > 1) setNotice('That link could not be read. Draw a plot or pick an example.')
-    window.addEventListener('hashchange', readLink)
-    return () => window.removeEventListener('hashchange', readLink)
+    if (!opened && location.hash.length > 1) say('That link could not be read. Draw a plot or pick an example.')
+    const key = (e: KeyboardEvent) => {
+      const typing = e.target instanceof HTMLInputElement && e.target.type !== 'range' && e.target.type !== 'checkbox'
+      if (e.key === 'Escape') { const d = document.querySelector<HTMLDetailsElement>('details.pop[open]'); if (d) { d.querySelector('summary')?.focus(); shut(); e.preventDefault() } }
+      if (typing || e.altKey || !(e.ctrlKey || e.metaKey)) return
+      const k = e.key.toLowerCase()
+      if (k === 'z' || k === 'y') { e.preventDefault(); if (k === 'y' || e.shiftKey) redo(); else undo() }
+    }
+    window.addEventListener('hashchange', readLink); window.addEventListener('keydown', key, true)
+    return () => { window.removeEventListener('hashchange', readLink); window.removeEventListener('keydown', key, true) }
   }, [])
   // Keep the address up to date, so a reload or a copied address brings back the same study.
   useEffect(() => {
@@ -58,19 +71,20 @@ export const App = () => {
     const t = setTimeout(() => history.replaceState(null, '', `#${pack(useStore.getState())}`), 400)
     return () => clearTimeout(t)
   }, [s])
-  const [notice, setNotice] = useState('')
-  useEffect(() => { if (!notice) return; const t = setTimeout(() => setNotice(''), 4500); return () => clearTimeout(t) }, [notice])
+  const [notice, setNotice] = useState<{ text: string; undo?: boolean } | null>(null), say = (text: string, undo = false) => setNotice({ text, undo })
+  useEffect(() => { if (!notice) return; const t = setTimeout(() => setNotice(null), notice.undo ? 8000 : 4500); return () => clearTimeout(t) }, [notice])
+  useEffect(() => { if (!copied) return; const t = setTimeout(() => setCopied(false), 2200); return () => clearTimeout(t) }, [copied])
   const share = async () => {
     const link = `${location.origin}${location.pathname}#${pack(useStore.getState())}`
     history.replaceState(null, '', link)
-    try { await navigator.clipboard.writeText(link); setNotice('Link copied. It opens this exact plot and design.') } catch { setNotice('Copy the address of this page. It opens this exact plot and design.') }
+    try { await navigator.clipboard.writeText(link); setCopied(true); say('Link copied. It opens this exact plot and design.') } catch { say('Copy the address of this page. It opens this exact plot and design.') }
   }
   useEffect(() => { if (s.plot.length >= 3) s.set({ station: nearestStation(stations, s.anchor, s.plot) }) }, [stations, s.anchor, s.plot])
 
   // When the map tiles arrive, guess what each side faces, unless the user has said so.
   const seen = useRef<Tile[]>([])
   const onTiles = useCallback((tiles: Tile[]) => {
-    seen.current = tiles
+    seen.current = tiles; setCity(useStore.getState().anchor)
     const st = useStore.getState()
     if (st.sidesByHand || st.dragging || st.plot.length < 3) return
     st.applySuggestion(suggest(st.plot, tiles))
@@ -98,7 +112,7 @@ export const App = () => {
 
   const has = s.plot.length >= 3 && !s.drawing, ready = has && study.fix !== 'plot'
   // Drawing always happens on the flat map. After that it is 3D, unless the user picks 2D.
-  const map = !has || s.flat, best = study.best
+  const map = !has || s.flat || no3d, best = study.best
   const tall = design ? design.height * 1.15 : best ? Math.min(best.tallest, Math.max(60, (4 * best.maxFloorArea) / (0.32 * study.plotArea))) : 30
   const labels = useMemo(() => (has ? labelsFor(s.step, { study, brief, site, zone, picked, without, small, tall }) : []), [has, s.step, s.activeSide, s.rule, s.zone, study, brief, site, zone, picked, without, small, tall])
   const openLabel = (id: string | null) => { shut(); s.set(s.step === 4 ? { rule: id } : { open: id }) }
@@ -109,53 +123,81 @@ export const App = () => {
     openLabel(id && (s.step === 3 || picked?.checks.some((c) => c.id === id)) ? id : null)
     if (s.activeSide !== null) s.set({ activeSide: null })
   }
+  const place = has ? [...s.roads].sort((a, b) => b.width - a.width)[0]?.name ?? 'Your plot' : 'Bangkok'
+  useEffect(() => { document.title = `${has ? `${place}, ` : ''}Plot study${has ? '' : ', Bangkok'}` }, [has, place])
+  const zoom = (by: number) => { if (map) mapRef.current?.zoomTo(mapRef.current.getZoom() + (by < 1 ? 1 : -1)); else sceneRef.current?.zoom(by) }
+  const look = (
+    <button onClick={() => s.set({ flight: s.flight + 1 })} aria-label="Recentre" title="Bring the plot back to the middle"><Icon name="centre" /></button>
+  )
   const good = picked?.checks.filter((c) => c.pass).length ?? 0, total = picked?.checks.length ?? 0
 
   return (
-    <div className="app" data-step={s.step} data-view={map ? '2d' : '3d'} data-stale={(waiting || (!!best && !fresh)) || undefined} onPointerDown={(e) => { if (e.target instanceof HTMLCanvasElement) shut() }}>
+    <div className="app" data-step={s.step} data-empty={!has || undefined} data-view={map ? '2d' : '3d'} data-stale={(waiting || (!!best && !fresh)) || undefined} onPointerDown={(e) => { if (e.target instanceof HTMLCanvasElement) shut() }}>
       <main>
         <div className="view" hidden={!map}><PlotMap zones={drawnZones} active={map} footprint={design?.footprint ?? NONE} safe={safe} /></div>
         <div className="view" hidden={map}>
-          <View3D active={!map} safe={safe} tall={tall} slices={slices} showEnvelope={envelope} ghost={without?.drawn ? without.slices : NONE} design={building ? design : null} use={s.use} sun={sun} onTiles={onTiles} onPick={pick} />
+          <View3D active={!map} safe={safe} tall={tall} slices={slices} showEnvelope={envelope} ghost={without?.drawn ? without.slices : NONE} design={building ? design : null} use={s.use} sun={sun} onTiles={onTiles} onPick={pick} onFail={() => setNo3d(true)} />
         </div>
         {has && <Pins labels={labels} open={s.step === 4 ? s.rule : s.open} onOpen={openLabel} map={map} safe={safe} tall={tall} stale={!!best && !fresh} />}
         {!map && <p className="credits">Map © OpenFreeMap, OpenMapTiles, OpenStreetMap contributors. Buildings also from Overture Maps, Microsoft, Google Open Buildings. Heights are approximate.</p>}
+        {!map && city !== s.anchor && <p className="wait">Loading the city around your plot</p>}
         {map && !has && <ul className="key" aria-label="Zones on the map">{ZONE_KEY.map(([name, colors]) => <li key={name}>{colors.map((c) => <i key={c} style={{ background: c }} />)} {name}</li>)}</ul>}
       </main>
 
       <div className="bar-top" ref={top}>
-        <div className="brand"><h1>Plot study <span>Bangkok</span></h1>{has && <button className="again" onClick={s.clear}>Start over</button>}</div>
-        <Ask {...asking(s.step, { study, drawing: s.drawing, zoomed: s.zoomed, has, map, noRoad: !s.roads.length, verdict: design && picked ? { name: nameOf(picked.shape, design), good, total } : null, none: !!best && fresh && !design })} />
-        {has && (
-          <div className="tools">
-            <div className="segmented" role="group" aria-label="View"><button aria-pressed={map} onClick={() => s.set({ flat: true })}>2D</button><button aria-pressed={!map} onClick={() => s.set({ flat: false })}>3D</button></div>
-            <button onClick={() => s.set({ flight: s.flight + 1 })} aria-label="Recentre" title="Bring the plot back to the middle"><span className="word">Recentre</span><span className="icon" aria-hidden="true">⌖</span></button>
-            {!map && <SunPanel altitude={sun.altitude} />}
-            {!map && <Pop name="tool" label="Layers">
-              <label className="check"><input type="checkbox" checked={building} onChange={(e) => setBuilding(e.target.checked)} /> Building</label>
-              <label className="check"><input type="checkbox" checked={envelope} onChange={(e) => setEnvelope(e.target.checked)} /> Allowed space (orange)</label>
-            </Pop>}
-          </div>
-        )}
+        <div className="brand">
+          <h1><Mark /><span>Plot study</span><small>{place}</small></h1>
+          {(has || past > 0 || future > 0) && (
+            <div className="group" role="group" aria-label="Changes">
+              <button aria-label="Undo" title="Undo (Ctrl+Z)" disabled={!past} onClick={undo}><Icon name="undo" /></button>
+              <button aria-label="Redo" title="Redo (Ctrl+Y)" disabled={!future} onClick={redo}><Icon name="redo" /></button>
+              {has && <button className="again" aria-label="Start over" title="Start over with an empty map" onClick={() => { s.clear(); say('Plot removed.', true) }}><Icon name="restart" /></button>}
+            </div>
+          )}
+        </div>
+        <div className="lead">
+          <Ask {...asking(s.step, { study, drawing: s.drawing, zoomed: s.zoomed, has, map, noRoad: !s.roads.length, verdict: design && picked ? { name: nameOf(picked.shape, design), good, total } : null, none: !!best && fresh && !design })} />
+          {!has && !s.drawing?.length && <Search />}
+        </div>
+        <div className="tools">
+          {has && <div className="segmented" role="group" aria-label="View"><button aria-pressed={map} onClick={() => s.set({ flat: true })}>2D</button><button aria-pressed={!map} disabled={no3d} title={no3d ? 'This browser cannot show 3D' : undefined} onClick={() => s.set({ flat: false })}>3D</button></div>}
+          {has && small && look}
+          {!map && <SunPanel altitude={sun.altitude} />}
+          {!map && <Pop name="tool" title="Layers" label={<Icon name="layers" />}>
+            <h3>Show</h3>
+            <label className="check"><input type="checkbox" checked={building} onChange={(e) => setBuilding(e.target.checked)} /> Building</label>
+            <label className="check"><input type="checkbox" checked={envelope} onChange={(e) => setEnvelope(e.target.checked)} /> Allowed space (orange)</label>
+          </Pop>}
+          {!small && <Help map={map} />}
+        </div>
       </div>
+      {!small && (
+        <div className="look" role="group" aria-label="Move the view" style={{ bottom: map ? 40 : 30 }}>
+          {has && !map && <button className="compass" aria-label="Turn north to the top" title="Turn north to the top" onClick={() => sceneRef.current?.north()}><svg width="22" height="22" viewBox="0 0 22 22" aria-hidden="true"><path d="M11 2 14.500 11h-7Z" fill="#d1495b" /><path d="M11 20 7.500 11h7Z" fill="#b9c4c2" /></svg></button>}
+          {has && look}
+          <button aria-label="Zoom in" title="Zoom in" onClick={() => zoom(0.72)}><Icon name="plus" /></button>
+          <button aria-label="Zoom out" title="Zoom out" onClick={() => zoom(1.4)}><Icon name="minus" /></button>
+        </div>
+      )}
 
       <div className="bar-bottom" ref={bottom}>
         {s.step === 1 && <PlotTray />}
         {s.step === 2 && <UseTray onGuess={() => { s.set({ sidesByHand: false, activeSide: null }); s.applySuggestion(suggest(s.plot, seen.current)) }} />}
-        {s.step === 3 && best && <DesignTray proposals={proposals} picked={picked} />}
-        {s.step === 4 && <RuleTray picked={picked} brief={brief} study={study} onSave={() => saveModel(s.plot, design, s.use, slices).then(() => setNotice('3D file saved (.glb, in metres).'), () => setNotice('The 3D file could not be made.'))} />}
+        {s.step === 3 && best && <DesignTray proposals={proposals} picked={picked} busy={!fresh} />}
+        {s.step === 4 && <RuleTray picked={picked} brief={brief} study={study} onSave={() => saveModel(s.plot, design, s.use, slices).then(() => say('3D file saved (.glb, in metres).'), () => say('The 3D file could not be made. Try again.'))} />}
         {has && (
           <div className="dock">
             <StepBar ready={ready} />
-            {s.step < 4 ? <button className="primary next" disabled={!ready} onClick={() => s.go((s.step + 1) as Step)}>Next<span>: {STEPS[(s.step + 1) as Step]}</span></button> : <button className="primary next" onClick={share}>Copy link</button>}
+            {s.step < 4 ? <button className="primary next" disabled={!ready} onClick={() => s.go((s.step + 1) as Step)}><b>Next<span>: {STEPS[(s.step + 1) as Step]}</span></b><Icon name="chevron" size={16} /></button> : <button className="primary next" onClick={share}><Icon name={copied ? 'check' : 'link'} /><b>{copied ? 'Copied' : 'Copy link'}</b></button>}
           </div>
         )}
       </div>
-      {notice && <p className="notice" role="status">{notice}</p>}
+      <div className="notice" role="status" style={{ bottom: safe.bottom + 12 }}>{notice && <p key={notice.text}>{notice.text}{notice.undo && <button onClick={() => { undo(); setNotice(null) }}>Undo</button>}</p>}</div>
     </div>
   )
 }
 const NONE: never[] = []
+const Mark = () => <svg width="24" height="24" viewBox="0 0 32 32" aria-hidden="true"><path d="M4 28V14l8-4v4l8-6v20z" fill="#0f5c5c" /><path d="M20 28V12l8 4v12z" fill="#f2a33a" /></svg>
 /** Rules whose missing space would look the same, so it is not drawn in red. */
 const UNSEEN = ['far', 'use-size', 'open']
 const PART_FACT: Record<string, string> = { floors: 'main', terraces: 'main', roof: 'area', 'rescue area': 'area', parking: 'parking', 'entrance floor': 'parking', driveway: 'open', planting: 'open' }
@@ -164,8 +206,8 @@ const PART_RULE: Record<string, string> = { floors: 'height', terraces: 'height'
 /** What the line at the top says: what to do now, or what is wrong and where to fix it. */
 const asking = (step: Step, f: { study: Study; drawing: unknown[] | null; zoomed: boolean; has: boolean; map: boolean; noRoad: boolean; verdict: { name: string; good: number; total: number } | null; none: boolean }): Parameters<typeof Ask>[0] => {
   const { study } = f
-  if (f.drawing) return { title: 'Draw your plot', text: !f.zoomed && !f.drawing.length ? 'Click your area on the map to zoom in.' : f.drawing.length < 3 ? 'Click the map at each corner of your land.' : 'Click the first corner to finish, or add more corners.' }
-  if (!f.has) return { title: 'Where is your plot?', text: 'Draw your land on the map to see what the law lets you build on it.' }
+  if (f.drawing) return { title: 'Draw your plot', text: !f.zoomed && !f.drawing.length ? 'Find your area below, or click it on the map to zoom in.' : f.drawing.length < 3 ? 'Click the map at each corner of your land.' : 'Click the first corner to finish, or add more corners.' }
+  if (!f.has) return { title: 'Where is your plot?', text: 'Find the area, then draw your land to see what the law lets you build on it.' }
   const bad = study.problem ?? (study.best ? null : `Nothing fits here. ${study.classes.find((c) => c.id === 'low')?.blocked ?? 'The rules leave no room'}.`)
   // The outline is fixed in step 1; the roads, use and zone in step 2.
   const where: Step = study.fix === 'plot' || !study.problem ? 1 : 2
