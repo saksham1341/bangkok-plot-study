@@ -4,11 +4,12 @@ const b = await chromium.launch({ channel: 'msedge', headless: true, args: ['--e
 const run = async (name, opt, touch) => {
   const p = await (await b.newContext(opt)).newPage(), errs = []
   p.on('pageerror', (e) => errs.push(e.message)); p.on('console', (m) => m.type() === 'error' && errs.push(m.text()))
-  await p.goto(process.env.URL0 ?? 'http://localhost:5198/'); await p.waitForSelector('.cards button strong', { state: 'attached' }); await p.waitForTimeout(3500)
-  if (touch) { await p.locator('.tabs button', { hasText: 'Plot' }).click(); await p.waitForTimeout(500) }
-  const m = await p.locator('.map canvas').boundingBox(), nums = () => p.evaluate(() => [...document.querySelectorAll('.facts dd')].slice(0, 1).map((x) => x.firstChild.textContent) + ' / ' + document.querySelector('.big, .problem')?.firstChild?.textContent + ' / ' + [...document.querySelectorAll('.cards button')].map((x) => x.innerText.split('\n')[1]).join(', '))
+  await p.goto(process.env.URL0 ?? 'http://localhost:5198/'); await p.click('.examples button >> nth=0'); await p.waitForTimeout(3500)
+  // The mouse drags on the small map in step 3, where the designs show; the finger on the large map in step 1.
+  if (!touch) { await p.click('.steps button >> nth=2'); await p.waitForTimeout(1200) }
+  const m = await p.locator('.map canvas').boundingBox(), nums = () => p.evaluate(() => (document.querySelector('.size strong')?.textContent ?? '') + ' / ' + document.querySelector('.big, .live b')?.firstChild?.textContent + ' / ' + [...document.querySelectorAll('.cards button')].map((x) => x.innerText.split('\n')[1]).join(', '))
   let at = null
-  for (let x = m.width - 20; x > m.width / 2 && !at; x -= 6) for (let y = 40; y < m.height - 20 && !at; y += 6) { await p.mouse.move(m.x + x, m.y + y); if (await p.evaluate(() => document.querySelector('.map canvas').style.cursor === 'grab')) at = [m.x + x, m.y + y] }
+  for (let x = m.width * 0.95; x > m.width * 0.3 && !at; x -= 5) for (let y = 40; y < m.height - 8 && !at; y += 5) { await p.mouse.move(m.x + x, m.y + y); if (await p.evaluate(() => document.querySelector('.map canvas').style.cursor === 'grab')) at = [m.x + x, m.y + y] }
   if (!at) { console.log(name, 'no corner found'); return }
   console.log(name, 'before', await nums())
   const c = await p.context().newCDPSession(p), send = (type, x, y) => c.send('Input.dispatchTouchEvent', { type, touchPoints: type === 'touchEnd' ? [] : [{ x, y }] })

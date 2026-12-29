@@ -10,7 +10,7 @@ const LIT: Record<string, string[]> = { planted: ['planting'], 'fire-road': ['dr
 /** Lets tests and the console look at the scene. */
 export const sceneRef: { current: SiteScene | null } = { current: null }
 
-export const View3D = ({ viewHeight, slices, showEnvelope, ghost, design, use, sun, onTiles }: { ghost: Slice[]; viewHeight: number; slices: Slice[]; showEnvelope: boolean; design: Design | null; use: Use; sun: { azimuth: number; altitude: number }; onTiles: (t: Tile[]) => void }) => {
+export const View3D = ({ viewHeight, slices, showEnvelope, ghost, design, use, sun, onTiles, large }: { large: boolean; ghost: Slice[]; viewHeight: number; slices: Slice[]; showEnvelope: boolean; design: Design | null; use: Use; sun: { azimuth: number; altitude: number }; onTiles: (t: Tile[]) => void }) => {
   const host = useRef<HTMLDivElement>(null)
   const { anchor, plot, sides, activeSide, dragging, flight, rule } = useStore()
   const tallest = Math.min(slices.at(-1)?.top ?? 30, viewHeight)
@@ -33,7 +33,7 @@ export const View3D = ({ viewHeight, slices, showEnvelope, ghost, design, use, s
     const t = setTimeout(() => sceneRef.current?.loadCity(anchor, onTiles), 60)
     return () => clearTimeout(t)
   }, [anchor, plot, dragging, onTiles])
-  useEffect(() => { if (plot.length >= 3) sceneRef.current?.fly(tallest) }, [flight])
+  useEffect(() => { if (plot.length >= 3) sceneRef.current?.fly(tallest) }, [flight, large])
 
   return <div className="view3d" ref={host} role="img" aria-label="3D view of the plot, the allowed space and the buildings around it" />
 }

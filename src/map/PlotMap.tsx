@@ -1,6 +1,6 @@
 /** The flat map: draw a plot, drag its corners, and pick a side to label. */
 import type { Feature, FeatureCollection } from 'geojson'
-import { Map as MapGL, NavigationControl, setWorkerUrl, type GeoJSONSource, type MapMouseEvent, type MapTouchEvent } from 'maplibre-gl'
+import { AttributionControl, Map as MapGL, NavigationControl, setWorkerUrl, type GeoJSONSource, type MapMouseEvent, type MapTouchEvent } from 'maplibre-gl'
 import 'maplibre-gl/dist/maplibre-gl.css'
 import workerUrl from 'maplibre-gl/dist/maplibre-gl-worker.mjs?worker&url'
 import { useEffect, useRef, useState } from 'react'
@@ -14,7 +14,11 @@ const SIDE = { neighbour: '#5d6b69', road: '#d1495b', canal: '#2f7f9d', river: '
 const empty = { type: 'FeatureCollection' as const, features: [] }
 type F = Feature
 
-export const PlotMap = ({ zones }: { zones: FeatureCollection | null }) => {
+/** Closer than this, one can place corners; farther out, a click zooms in instead. */
+const CLOSE = 14.5
+const START = { center: [100.548, 13.722] as [number, number], zoom: 12.4 }
+
+export const PlotMap = ({ zones, small }: { zones: FeatureCollection | null; small: boolean }) => {
   const host = useRef<HTMLDivElement>(null)
   const map = useRef<MapGL | null>(null)
   const [ready, setReady] = useState(false)
@@ -22,16 +26,18 @@ export const PlotMap = ({ zones }: { zones: FeatureCollection | null }) => {
   const s = useStore()
 
   useEffect(() => {
-    const st = useStore.getState()
     const m = new MapGL({
-      container: host.current!, style: 'https://tiles.openfreemap.org/styles/positron', center: [st.anchor.lon, st.anchor.lat], zoom: 16.4,
-      minZoom: 9.5, maxZoom: 20, maxBounds: [[100.1, 13.35], [101.1, 14.1]], attributionControl: { compact: true }, dragRotate: false, pitchWithRotate: false, touchPitch: false, doubleClickZoom: false,
+      container: host.current!, style: 'https://tiles.openfreemap.org/styles/positron', ...START,
+      minZoom: 9.5, maxZoom: 20, maxBounds: [[100.1, 13.35], [101.1, 14.1]], attributionControl: false, dragRotate: false, pitchWithRotate: false, touchPitch: false, doubleClickZoom: false,
     })
     map.current = m
     m.touchZoomRotate.disableRotation()
     m.addControl(new NavigationControl({ showCompass: false }), 'top-right')
+    m.addControl(new AttributionControl({ compact: true }), 'bottom-left')
+    m.on('zoom', () => { const z = m.getZoom() >= CLOSE; if (z !== useStore.getState().zoomed) useStore.getState().set({ zoomed: z }) })
     m.on('error', () => { if (!m.isStyleLoaded()) setFailed(true) })
-    m.on('load', () => {
+    // Not 'load': that waits for every background tile, and the plot should show at once.
+    m.once('style.load', () => {
       const src = (id: string) => m.addSource(id, { type: 'geojson', data: empty })
       ;['zones', 'plot', 'sides', 'corners', 'draw'].forEach(src)
       m.addLayer({ id: 'zones', type: 'fill', source: 'zones', paint: { 'fill-color': '#d1495b', 'fill-opacity': ['interpolate', ['linear'], ['zoom'], 10, 0.32, 16, 0.09] } })
@@ -54,6 +60,11 @@ export const PlotMap = ({ zones }: { zones: FeatureCollection | null }) => {
     let lastClick = 0
     m.on('click', (e) => {
       const st = useStore.getState()
+      if (!st.drawing?.length && (st.drawing || st.plot.length < 3)) {
+        if (m.getZoom() < CLOSE) return void m.flyTo({ center: e.lngLat, zoom: 16.6, duration: 900 })
+        lastClick = performance.now()
+        return st.set({ drawing: [local(e)] })
+      }
       if (st.drawing) {
         const now = performance.now(), twice = now - lastClick < 320
         lastClick = now
@@ -147,19 +158,38 @@ export const PlotMap = ({ zones }: { zones: FeatureCollection | null }) => {
 
   useEffect(() => { if (ready && zones) (map.current!.getSource('zones') as GeoJSONSource).setData(zones) }, [ready, zones])
 
-  // Centre on the plot when a new one is loaded.
+  // On the small map: small dots, and none for adding corners.
+  useEffect(() => {
+    const m = map.current
+    if (!ready || !m) return
+    m.setLayoutProperty('mids', 'visibility', small ? 'none' : 'visible')
+    m.setPaintProperty('corners', 'circle-radius', small ? 4 : ['case', ['get', 'on'], 8, ['get', 'many'], 3, 6.5])
+    m.setPaintProperty('corners', 'circle-stroke-width', small ? 1.5 : 2.5)
+  }, [ready, small])
+
+  // Centre on the plot when a new one is loaded, or when the map grows or shrinks.
   useEffect(() => {
     const m = map.current, st = useStore.getState()
-    if (!ready || !m || st.plot.length < 3) return
+    if (!ready || !m) return
+    m.resize()
+    if (st.plot.length < 3) return void (st.flight && m.flyTo({ ...START, duration: 800 }))
     const c = st.plot.map((p) => toLonLat(st.anchor, p)), x = c.map((p) => p[0]), y = c.map((p) => p[1])
-    m.fitBounds([[Math.min(...x), Math.min(...y)], [Math.max(...x), Math.max(...y)]], { padding: 70, maxZoom: 18, duration: 600 })
-  }, [ready, s.flight])
+    m.fitBounds([[Math.min(...x), Math.min(...y)], [Math.max(...x), Math.max(...y)]], { padding: room(m, small), maxZoom: 18, duration: small ? 0 : 600 })
+  }, [ready, s.flight, small])
 
   return (
     <div className="map" ref={host} role="application" aria-label="Map for drawing the plot">
       {failed && <p className="map-note">The background map did not load. You can still draw and edit the plot.</p>}
     </div>
   )
+}
+
+/** Space to leave round the plot. On the large map the 3D view sits in the bottom right corner. */
+const room = (m: MapGL, small: boolean) => {
+  const { clientWidth: w, clientHeight: h } = m.getContainer()
+  if (small) return { top: 38, bottom: 14, left: 18, right: 18 }
+  const p = Math.min(100, h * 0.17)
+  return { top: p, bottom: p, left: Math.min(p, w * 0.1), right: Math.max(w * 0.34, 130) }
 }
 
 const drawLine = (m: MapGL, pts: Pt[], placed: number) => {

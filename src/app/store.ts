@@ -6,7 +6,15 @@ import type { Suggestion } from '../data/suggest'
 import { ringArea, type Pt } from '../rules/geom'
 import type { DesignShape, Reading, Road, Side, Site, Use } from '../rules/types'
 
+/** 1 plot, 2 roads and use, 3 designs, 4 rules. */
+export type Step = 1 | 2 | 3 | 4
+
 export interface State {
+  step: Step
+  /** True once the user has changed step, so the first page load does not grab the focus. */
+  moved: boolean
+  /** True when the map is close enough to place corners. */
+  zoomed: boolean
   /** Local metres are measured from here. */
   anchor: LonLat
   plot: Pt[]
@@ -39,6 +47,9 @@ export interface Actions {
   set: (s: Partial<State>) => void
   /** Load a plot given in degrees and make it the new centre. */
   place: (corners: [number, number][], more?: Partial<State>) => void
+  go: (step: Step) => void
+  /** Back to an empty map. */
+  clear: () => void
   startDrawing: () => void
   finishDrawing: () => void
   moveCorner: (i: number, p: Pt) => void
@@ -55,7 +66,7 @@ const N: Side = { kind: 'neighbour' }
 const usedRoads = (roads: Road[], sides: Side[]) => roads.filter((r) => sides.some((s) => s.kind === 'road' && s.road === r.id))
 
 export const useStore = create<State & Actions>()((set, get) => ({
-  anchor: { lon: 100.536, lat: 13.7084 }, plot: [], sides: [], roads: [], sidesByHand: false, drawing: null, dragging: false, activeSide: null, activeCorner: null,
+  step: 1, moved: false, zoomed: false, anchor: { lon: 100.548, lat: 13.722 }, plot: [], sides: [], roads: [], sidesByHand: false, drawing: null, dragging: false, activeSide: null, activeCorner: null,
   station: null, use: 'condo', reading: 'strict', storey: null, homeSize: 35, hotelAreaPerRoom: 50, design: null, day: 355, hour: 10, rule: null, flight: 0,
   set: (s) => set(s),
   place: (corners, more = {}) => {
@@ -66,11 +77,13 @@ export const useStore = create<State & Actions>()((set, get) => ({
     if (!more.sides && ringArea(plot) < 0) plot = plot.reverse()
     set((s) => ({ anchor, plot, sides: plot.map(() => N), roads: [], sidesByHand: false, drawing: null, dragging: false, activeSide: null, activeCorner: null, station: null, flight: s.flight + 1, ...more }))
   },
+  go: (step) => set({ step, moved: true, rule: null, activeSide: null, activeCorner: null, drawing: null }),
+  clear: () => set((s) => ({ step: 1, moved: true, plot: [], sides: [], roads: [], sidesByHand: false, drawing: null, design: null, rule: null, station: null, activeSide: null, activeCorner: null, flight: s.flight + 1 })),
   startDrawing: () => set({ drawing: [], activeSide: null, activeCorner: null }),
   finishDrawing: () => {
     const { drawing, anchor, place } = get()
     if (!drawing || drawing.length < 3) return
-    place(drawing.map((p) => toLonLat(anchor, p)))
+    place(drawing.map((p) => toLonLat(anchor, p)), { design: null })
   },
   moveCorner: (i, p) => set((s) => ({ plot: s.plot.map((q, k) => (k === i ? p : q)) })),
   splitSide: (i, p) => set((s) => ({

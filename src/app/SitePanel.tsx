@@ -1,43 +1,36 @@
-import { useEffect, useRef } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { STOREYS } from '../rules/law'
 import type { Side } from '../rules/types'
 import { m1 } from './format'
+import { Title } from './Steps'
 import { useStore } from './store'
 
 const USES = [['condo', 'Condo'], ['office', 'Office'], ['hotel', 'Hotel']] as const
 
+/** Step 2: the use, the roads and what lies beyond each side. */
 export const SitePanel = ({ onGuess }: { onGuess: () => void }) => {
   const s = useStore()
   const list = useRef<HTMLUListElement>(null)
   useEffect(() => { if (s.activeSide !== null) list.current?.children[s.activeSide]?.scrollIntoView({ block: 'nearest', behavior: 'smooth' }) }, [s.activeSide])
 
-  return (
-    <div className="site">
-      {s.drawing ? (
-        <div className="drawbar">
-          <p>{s.drawing.length < 3 ? 'Click the map to place each corner.' : 'Click the first corner to finish.'}</p>
-          <button className="primary" disabled={s.drawing.length < 3} onClick={s.finishDrawing}>Finish</button>
-          <button disabled={!s.drawing.length} onClick={() => s.set({ drawing: s.drawing!.slice(0, -1) })}>Undo</button>
-          <button onClick={() => s.set({ drawing: null })}>Cancel</button>
-        </div>
-      ) : (
-        <div className="drawbar">
-          <button className="primary" onClick={s.startDrawing}>Draw a plot</button>
-          {s.activeCorner !== null && s.plot.length > 3 ? <button onClick={() => s.removeCorner(s.activeCorner!)}>Remove corner</button> : <p>or drag the corners</p>}
-        </div>
-      )}
+  // Show the list when a side is picked on the map, or when no side has a road yet.
+  const [open, setOpen] = useState(false)
+  useEffect(() => { if (s.activeSide !== null) setOpen(true) }, [s.activeSide])
+  const faces = (['road', 'river', 'canal', 'neighbour'] as const).map((k) => [s.sides.filter((x) => x.kind === k).length, { road: 'road', river: 'river', canal: 'canal', neighbour: 'neighbour' }[k]] as const).filter(([n]) => n)
 
+  return (
+    <>
+      <Title>Roads and use</Title>
       <fieldset className="segmented">
-        <legend>What to build</legend>
+        <legend>What do you want to build?</legend>
         {USES.map(([k, label]) => <button key={k} aria-pressed={s.use === k} onClick={() => s.set({ use: k, storey: null })}>{label}</button>)}
       </fieldset>
 
-      <fieldset className="segmented">
-        <legend>Where the law is unclear</legend>
-        <button aria-pressed={s.reading === 'strict'} onClick={() => s.set({ reading: 'strict' })}>Strict reading</button>
-        <button aria-pressed={s.reading === 'looser'} onClick={() => s.set({ reading: 'looser' })}>Looser reading</button>
-      </fieldset>
-
+      <div>
+        <h3>How wide is the road?</h3>
+        <p className="soft">The road decides how big and how tall you may build.</p>
+      </div>
+      {!s.roads.length && <p className="problem">No side faces a public road. A building needs one, so mark which side does, below.</p>}
       {s.roads.map((r) => (
         <div className="road" key={r.id}>
           <div className="road-head">
@@ -52,7 +45,9 @@ export const SitePanel = ({ onGuess }: { onGuess: () => void }) => {
         </div>
       ))}
 
-      <div className="row"><h2>What each side faces</h2>{s.sidesByHand && s.plot.length > 2 && <button className="link" onClick={onGuess}>Read from map</button>}</div>
+      <details open={open || !s.roads.length} onToggle={(e) => setOpen(e.currentTarget.open)}>
+      <summary>What each side faces <small>{faces.map(([n, k]) => `${n} ${k}${n > 1 ? 's' : ''}`).join(', ')}</small></summary>
+      {s.sidesByHand && s.plot.length > 2 && <button className="link" onClick={onGuess}>Read from the map again</button>}
       <ul className="sides" ref={list}>
         {s.plot.map((p, i) => {
           const q = s.plot[(i + 1) % s.plot.length], side = s.sides[i] ?? { kind: 'neighbour' }
@@ -76,6 +71,7 @@ export const SitePanel = ({ onGuess }: { onGuess: () => void }) => {
           )
         })}
       </ul>
+      </details>
 
       <details>
         <summary>Floor heights and sizes</summary>
@@ -87,6 +83,6 @@ export const SitePanel = ({ onGuess }: { onGuess: () => void }) => {
         {s.use === 'condo' && <label className="slider">Average home <input type="range" min={22} max={150} step={1} value={s.homeSize} onChange={(e) => s.set({ homeSize: e.target.valueAsNumber })} /><output>{s.homeSize} m²</output></label>}
         {s.use === 'hotel' && <label className="slider">Building per room <input type="range" min={30} max={120} step={1} value={s.hotelAreaPerRoom} onChange={(e) => s.set({ hotelAreaPerRoom: e.target.valueAsNumber })} /><output>{s.hotelAreaPerRoom} m²</output></label>}
       </details>
-    </div>
+    </>
   )
 }

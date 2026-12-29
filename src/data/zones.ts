@@ -34,5 +34,5 @@ export const zoneText = (s: ZoneStatus): { tone: 'ok' | 'check' | 'stop'; text: 
   if (s.where === 'in') return { tone: 'ok', text: `Inside zone พ.3${block}.` }
   if (s.where === 'part') return { tone: 'check', text: `Only about ${Math.round(s.share * 100)}% of this plot is inside zone พ.3 on our traced map. The part outside follows other rules. Check the zone with the city.` }
   if (s.where === 'edge') return { tone: 'check', text: `${s.share > 0.5 ? `Inside zone พ.3${block}, but` : 'Just outside zone พ.3,'} about ${Math.round(s.toEdge)} m from its edge. Our traced map can be off by up to ${ZONE_DOUBT} m, so check the zone with the city.` }
-  return { tone: 'stop', text: 'This plot is outside zone พ.3, the only zone this tool covers. The numbers below use พ.3 rules and do not apply here.' }
+  return { tone: 'stop', text: 'This plot is outside zone พ.3, the only zone this tool covers. The numbers use พ.3 rules, so they do not apply here.' }
 }

@@ -117,3 +117,13 @@ Other offered: GitHub Pages, which needs no new install, but on a free account t
 be public.
 
 Still open: the public name, and whether the look is right.
+
+## D14. How people move through the tool (29 Dec)
+
+**Choice: four guided steps** (Plot, Roads and use, Designs, Rules), opening on a map that asks for a plot.
+Picked from options.
+
+Others offered: a start screen followed by a tidied version of the old screen; the old screen with its
+parts reordered and numbered. For the first view: a finished example, as before.
+
+**Saksham's reason for changing it:** "the interface and the flow isn't the most intuitive. it needs to have a logical flow"

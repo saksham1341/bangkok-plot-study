@@ -9,7 +9,7 @@ Facts only: what broke, what the AI got wrong, how it was found, what the tool c
 | Work on it | `pnpm exec vite --port 5199` |
 | Finished build | `pnpm exec vite build`, then `pnpm exec vite preview --port 5198` |
 | All rule tests (about 25 s) | `pnpm exec vitest run` |
-| Browser tests, with the finished build running | `node tests/browser.mjs`, `node tests/drag.mjs`, `node tests/break-it.mjs` (set `PART` to `plots`, `hands` or `phone`) |
+| Browser tests, with the finished build running | `node tests/browser.mjs`, `node tests/flow.mjs`, `node tests/early.mjs`, `node tests/drag.mjs`, `node tests/break-it.mjs` (set `PART` to `plots`, `hands` or `phone`) |
 | Hosting trial, after a build (starts its own server) | `node tests/hosted.mjs` |
 
 ## Mistakes the AI made, and how they were found
@@ -30,15 +30,17 @@ Facts only: what broke, what the AI got wrong, how it was found, what the tool c
 | The Chao Phraya was labelled a canal, because the river shapes in the map data have no name. | Looking at the Rama III example |
 | A plot drawn slightly short of the road gave no result at all. | Drawing by hand in a real browser |
 | `research/02-building-law.md` gives 2,000 m² for the Naradhiwas strip. The ordinance says 1,000 m². The tool uses 1,000. | Reading the page image |
+| The first interface opened on a finished building, showed 61 controls at once and gave drawing the smallest space. | Saksham, using it |
+| Clicking an example right after opening could take 7 s to show the plot, because it waited for the whole background map. Now about 1 s. | A screenshot at a large screen size |
 
-## Tests, last run 28 Dec
+## Tests, last run 29 Dec
 
 - 90 automated tests pass. 58 are worked by hand from the law.
 - 4,000 random plots for the allowed space, and 1,650 for the designs (some shrunk, some enlarged). The 3,758 designs broke no rule in the checker, and their floor areas add up.
 - The checker shares the numbers in the law with the design code, but no geometry code. A wrong number in `law.ts` would fool both. The hand-worked tests are the guard against that.
 - 15 tests damage a good design on purpose, or check the area maths, to show the checker notices.
-- Browser: 27 odd plots and bad links, bad road widths, 40 fast clicks, 12 fast site changes, phone, tablet and laptop sizes. No page errors.
-- Speed on this laptop (AMD built-in graphics, Edge without a window): 89 frames a second while dragging the plot, 90 while turning the view. Slowest frame while dragging a corner: 65 ms. First numbers about 2 s after opening, from this computer, not over the internet.
+- Browser: 27 odd plots and bad links, bad road widths, 40 fast clicks, 24 fast step changes, 12 fast site changes, five screen sizes, and the four steps from an empty map to the rules. No page errors.
+- Speed on this laptop (AMD built-in graphics, Edge without a window): 69 frames a second while dragging the plot on the large map, 89 while dragging a corner, 90 while turning the view. Slowest single frame: 123 ms. First page about 2 s after opening, from this computer, not over the internet.
 - Hosting trial on this computer, copying how Cloudflare says it serves files, with a slowed connection: designs show after about 1.1 s at 40 Mbit and 2.3 s at 10 Mbit. The first visit loads about 1 MB, plus the background map. Not yet measured on the real site.
 
 ## Known limits

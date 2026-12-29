@@ -7,13 +7,14 @@ import { useStore } from './store'
 /** The same space with one rule left out, to show what that rule does. */
 export interface Without { floorArea: number; tallest: number; now: ClassResult }
 
-export const Checklist = ({ checks, good, site, brief, tall, without }: { checks: Check[]; good: number; site: Site; brief: Brief; tall: boolean; without: Without | null }) => {
+export const Checklist = ({ name, checks, good, site, brief, tall, without }: { name: string; checks: Check[]; good: number; site: Site; brief: Brief; tall: boolean; without: Without | null }) => {
   const { rule, set } = useStore()
   // Close a line that no longer exists, for example after the river side is gone.
   useEffect(() => { if (rule && !checks.some((c) => c.id === rule)) set({ rule: null }) }, [checks, rule])
   return (
     <div className="checklist">
-      <h3>{good === checks.length ? `Passes all ${checks.length} checks` : `Fails ${checks.length - good} of ${checks.length} checks`}<small>{brief.reading} reading</small></h3>
+      <p className="verdict" data-pass={good === checks.length}>{name}: {good === checks.length ? `passes all ${checks.length} checks` : `fails ${checks.length - good} of ${checks.length} checks`}</p>
+      <p className="soft">Open a line to see the law and what the rule does to this plot.</p>
       <ul>
         {checks.map((c) => {
           const open = rule === c.id, why = open ? whyFor(c.id, site, brief, tall) : null

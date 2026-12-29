@@ -10,16 +10,15 @@ import type { Brief, Site } from '../rules/types'
 import { sunAt } from '../scene/sun'
 import { saveModel } from '../scene/download'
 import { View3D } from '../scene/View3D'
-import { EXAMPLES, type Example } from './examples'
-import { Results } from './Results'
+import { PlotStep, shapeProblem } from './PlotStep'
+import { Designs, Live, Rules } from './Results'
 import { pack, unpack } from './share'
 import { SitePanel } from './SitePanel'
+import { StepBar, STEPS } from './Steps'
 import { SunPanel } from './SunPanel'
-import { useStore } from './store'
+import { useStore, type Step } from './store'
 import { useDesigns } from './useDesigns'
 import type { Proposal } from './worker'
-
-const open = (e: Example) => useStore.getState().place(e.corners, { sides: e.sides, roads: e.roads, sidesByHand: true })
 
 export const App = () => {
   const s = useStore()
@@ -27,17 +26,21 @@ export const App = () => {
   const [stations, setStations] = useState<Station[]>([])
   const [envelope, setEnvelope] = useState(true)
   const [building, setBuilding] = useState(true)
-  const [tab, setTab] = useState<'map' | 'view' | 'numbers'>('view')
+  // The map is large in step 1 and the 3D view after that, unless the user swaps them.
+  const [swapped, setSwapped] = useState(false)
+  const panel = useRef<HTMLDivElement>(null)
+  useEffect(() => { setSwapped(false); panel.current?.scrollTo(0, 0) }, [s.step])
 
   useEffect(() => { loadStations().then(setStations, () => setStations([])); loadZones().then(setZones, () => setZones(null))
-    const read = () => { const g = location.hash.length > 1 ? unpack(location.hash) : null; if (g) s.place(g.corners, g.more); return !!g }
-    if (!read()) { open(EXAMPLES[0]); setNotice(location.hash.length > 1 ? 'That link could not be read, so here is an example.' : '') }
+    const read = () => { const g = location.hash.length > 1 ? unpack(location.hash) : null; if (g) s.place(g.corners, { ...g.more, step: 3 }); return !!g }
+    if (!read() && location.hash.length > 1) setNotice('That link could not be read. Draw a plot or pick an example.')
     window.addEventListener('hashchange', read)
     return () => window.removeEventListener('hashchange', read)
   }, [])
   // Keep the address up to date, so a reload or a copied address brings back the same study.
   useEffect(() => {
-    if (s.dragging || s.drawing || s.plot.length < 3) return
+    if (s.dragging || s.drawing) return
+    if (s.plot.length < 3) { if (s.moved && location.hash) history.replaceState(null, '', location.pathname + location.search); return }
     const t = setTimeout(() => history.replaceState(null, '', `#${pack(useStore.getState())}`), 400)
     return () => clearTimeout(t)
   }, [s])
@@ -78,37 +81,57 @@ export const App = () => {
   }, [site, brief, result, design, s.rule])
   const sun = useMemo(() => sunAt(s.day, s.hour), [s.day, s.hour])
 
+  const has = s.plot.length >= 3 && !s.drawing, ready = has && !shapeProblem(result)
+  const mapBig = !has || (s.step === 1) !== swapped
+  const props = { study: result, brief, zone, proposals, picked, fresh, site, without, station: s.station }
+  const swap = <button className="swap" onClick={() => setSwapped(!swapped)}>{mapBig ? 'Enlarge 3D' : 'Enlarge map'}</button>
+
   return (
-    <div className="app" data-tab={tab}>
+    <div className="app" data-step={s.step} data-stale={(!!result.best && !fresh) || undefined}>
       <header>
-        <h1>Plot study <span>Bangkok, zone พ.3</span></h1>
-        <nav aria-label="Example sites">
-          <span>Try</span>
-          {EXAMPLES.map((e) => <button key={e.id} title={e.about} onClick={() => open(e)}>{e.name}</button>)}
-        </nav>
-        <div className="actions">
-          <button onClick={share} disabled={s.plot.length < 3}>Copy link</button>
-          <button disabled={!result.best} onClick={() => saveModel(s.plot, design, s.use, slices).then(() => setNotice('3D file saved (.glb, in metres).'), () => setNotice('The 3D file could not be made.'))}>Download 3D</button>
-        </div>
+        <h1>Plot study <span>Bangkok</span></h1>
+        <StepBar ready={ready} />
+        {s.plot.length >= 3 && <button className="again" onClick={s.clear}>Start over</button>}
       </header>
       {notice && <p className="notice" role="status">{notice}</p>}
-      <section className="left" aria-label="Site">
-        <PlotMap zones={drawnZones} />
-        <SitePanel onGuess={() => { s.set({ sidesByHand: false }); s.applySuggestion(suggest(s.plot, seen.current)) }} />
+      <section className="panel" aria-label={STEPS[s.step]}>
+        <div className="body" ref={panel}>
+          {s.step === 1 && <PlotStep study={result} zone={zone} />}
+          {s.step === 2 && <SitePanel onGuess={() => { s.set({ sidesByHand: false }); s.applySuggestion(suggest(s.plot, seen.current)) }} />}
+          {s.step === 3 && <Designs {...props} />}
+          {s.step === 4 && <Rules {...props} />}
+        </div>
+        {has && (
+          <footer>
+            {s.step !== 3 && <Live study={result} zone={zone} />}
+            <div className="buttons">
+              {s.step > 1 && <button onClick={() => s.go((s.step - 1) as Step)}>Back</button>}
+              {s.step < 4 && <button className="primary" disabled={!ready} onClick={() => s.go((s.step + 1) as Step)}>Next: {STEPS[(s.step + 1) as Step]}</button>}
+              {s.step === 4 && <button className="primary" onClick={share}>Copy link</button>}
+              {s.step === 4 && <button disabled={!result.best} onClick={() => saveModel(s.plot, design, s.use, slices).then(() => setNotice('3D file saved (.glb, in metres).'), () => setNotice('The 3D file could not be made.'))}>Download 3D</button>}
+            </div>
+          </footer>
+        )}
       </section>
       <main>
-        <View3D viewHeight={result.best ? Math.max(110, (4 * result.best.maxFloorArea) / (0.32 * result.plotArea)) : 30} slices={slices} showEnvelope={envelope} ghost={without && s.rule !== 'far' && s.rule !== 'use-size' && s.rule !== 'open' ? without.slices : NONE} design={building ? design : null} use={s.use} sun={sun} onTiles={onTiles} />
-        <div className="view-tools">
-          <label><input type="checkbox" checked={building} onChange={(e) => setBuilding(e.target.checked)} /> Building</label>
-          <label><input type="checkbox" checked={envelope} onChange={(e) => setEnvelope(e.target.checked)} /> Allowed space</label>
+        <div className={mapBig ? 'big-view' : 'inset'}>
+          <PlotMap zones={drawnZones} small={!mapBig} />
+          {!mapBig && swap}
         </div>
-        <SunPanel altitude={sun.altitude} />
-        <p className="credits">Buildings © OpenStreetMap contributors, Overture Maps, Microsoft, Google Open Buildings. Heights are approximate.</p>
+        <div className={mapBig ? 'inset' : 'big-view'} hidden={!has}>
+          <View3D large={!mapBig} viewHeight={result.best ? Math.max(110, (4 * result.best.maxFloorArea) / (0.32 * result.plotArea)) : 30} slices={slices} showEnvelope={envelope} ghost={without && s.rule !== 'far' && s.rule !== 'use-size' && s.rule !== 'open' ? without.slices : NONE} design={building ? design : null} use={s.use} sun={sun} onTiles={onTiles} />
+          {mapBig ? swap : (
+            <>
+              <div className="view-tools">
+                <label><input type="checkbox" checked={building} onChange={(e) => setBuilding(e.target.checked)} /> Building</label>
+                <label><input type="checkbox" checked={envelope} onChange={(e) => setEnvelope(e.target.checked)} /> Allowed space</label>
+                <SunPanel altitude={sun.altitude} />
+              </div>
+              <p className="credits">Map © OpenFreeMap, OpenMapTiles, OpenStreetMap contributors. Buildings also from Overture Maps, Microsoft, Google Open Buildings. Heights are approximate.</p>
+            </>
+          )}
+        </div>
       </main>
-      <section className="right" aria-label="Results"><Results study={result} brief={brief} zone={zone} proposals={proposals} picked={picked} fresh={fresh} site={site} without={without} station={s.station} /></section>
-      <div className="tabs" role="tablist">
-        {(['map', 'view', 'numbers'] as const).map((t) => <button key={t} role="tab" aria-selected={tab === t} onClick={() => setTab(t)}>{{ map: 'Plot', view: '3D', numbers: 'Results' }[t]}</button>)}
-      </div>
     </div>
   )
 }
