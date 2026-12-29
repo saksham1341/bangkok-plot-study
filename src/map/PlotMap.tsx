@@ -26,8 +26,9 @@ export const PlotMap = ({ zones, small }: { zones: FeatureCollection | null; sma
   const s = useStore()
 
   useEffect(() => {
+    const at = useStore.getState()
     const m = new MapGL({
-      container: host.current!, style: 'https://tiles.openfreemap.org/styles/positron', ...START,
+      container: host.current!, style: 'https://tiles.openfreemap.org/styles/positron', ...(at.plot.length ? { center: [at.anchor.lon, at.anchor.lat] as [number, number], zoom: 16.4 } : START),
       minZoom: 9.5, maxZoom: 20, maxBounds: [[100.1, 13.35], [101.1, 14.1]], attributionControl: false, dragRotate: false, pitchWithRotate: false, touchPitch: false, doubleClickZoom: false,
     })
     map.current = m

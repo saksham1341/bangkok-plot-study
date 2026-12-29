@@ -32,6 +32,7 @@ Facts only: what broke, what the AI got wrong, how it was found, what the tool c
 | `research/02-building-law.md` gives 2,000 m² for the Naradhiwas strip. The ordinance says 1,000 m². The tool uses 1,000. | Reading the page image |
 | The first interface opened on a finished building, showed 61 controls at once and gave drawing the smallest space. | Saksham, using it |
 | Clicking an example right after opening could take 7 s to show the plot, because it waited for the whole background map. Now about 1 s. | A screenshot at a large screen size |
+| After the redesign, shared links took 4 to 8 s to show designs on a simulated 10 Mbit connection, because the map of all Bangkok loaded first. Now 2.2 to 2.6 s. | Rerunning the hosting trial |
 
 ## Tests, last run 29 Dec
 
@@ -41,7 +42,7 @@ Facts only: what broke, what the AI got wrong, how it was found, what the tool c
 - 15 tests damage a good design on purpose, or check the area maths, to show the checker notices.
 - Browser: 27 odd plots and bad links, bad road widths, 40 fast clicks, 24 fast step changes, 12 fast site changes, five screen sizes, and the four steps from an empty map to the rules. No page errors.
 - Speed on this laptop (AMD built-in graphics, Edge without a window): 69 frames a second while dragging the plot on the large map, 89 while dragging a corner, 90 while turning the view. Slowest single frame: 123 ms. First page about 2 s after opening, from this computer, not over the internet.
-- Hosting trial on this computer, copying how Cloudflare says it serves files, with a slowed connection: designs show after about 1.1 s at 40 Mbit and 2.3 s at 10 Mbit. The first visit loads about 1 MB, plus the background map. Not yet measured on the real site.
+- Hosting trial on this computer, copying how Cloudflare says it serves files, with a slowed connection: a shared link shows its designs after about 1.6 s at 40 Mbit and 2.3 s at 10 Mbit. The first visit loads about 1 MB, plus the background map. Not yet measured on the real site.
 
 ## Known limits
 

@@ -20,6 +20,15 @@ import { useStore, type Step } from './store'
 import { useDesigns } from './useDesigns'
 import type { Proposal } from './worker'
 
+/** Load the study in the address, if there is one. */
+const readLink = () => {
+  const g = location.hash.length > 1 ? unpack(location.hash) : null
+  if (g) useStore.getState().place(g.corners, { ...g.more, step: 3 })
+  return !!g
+}
+// Before the first draw, so the map opens at the plot and does not first download all of Bangkok.
+const opened = readLink()
+
 export const App = () => {
   const s = useStore()
   const [zones, setZones] = useState<Zones | null>(null)
@@ -32,10 +41,9 @@ export const App = () => {
   useEffect(() => { setSwapped(false); panel.current?.scrollTo(0, 0) }, [s.step])
 
   useEffect(() => { loadStations().then(setStations, () => setStations([])); loadZones().then(setZones, () => setZones(null))
-    const read = () => { const g = location.hash.length > 1 ? unpack(location.hash) : null; if (g) s.place(g.corners, { ...g.more, step: 3 }); return !!g }
-    if (!read() && location.hash.length > 1) setNotice('That link could not be read. Draw a plot or pick an example.')
-    window.addEventListener('hashchange', read)
-    return () => window.removeEventListener('hashchange', read)
+    if (!opened && location.hash.length > 1) setNotice('That link could not be read. Draw a plot or pick an example.')
+    window.addEventListener('hashchange', readLink)
+    return () => window.removeEventListener('hashchange', readLink)
   }, [])
   // Keep the address up to date, so a reload or a copied address brings back the same study.
   useEffect(() => {
