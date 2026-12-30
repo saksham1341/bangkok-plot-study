@@ -22,6 +22,16 @@ const all = [
     want(await p.locator('.wait:visible').count(), `early ${how}: the map had already loaded, so this proves nothing`)
     await p.waitForFunction(() => /each corner/.test(document.querySelector('.ask p')?.textContent), null, { timeout: 9000 }).catch(() => bad.push(`early ${how}: the map did not zoom in`))
   })),
+  // Enter pressed before the list of places is in. The list is held back until `send` is called.
+  ...['goes', 'typed-on', 'escape', 'click-away', 'no-match', 'fails'].map((how) => () => { let send; const held = new Promise((ok) => { send = ok }); return run(`slow-places-${how}`, (p) => p.route(/places\.json/, async (r) => { await held; await (how === 'fails' ? r.abort() : r.continue()).catch(() => {}) }), async (p) => {
+    const says = (re) => p.waitForFunction((t) => new RegExp(t).test(document.querySelector('.found p')?.textContent), re, { timeout: 8000 }), title = () => p.locator('.title').innerText(), first = await title()
+    await p.click('.search input'); await p.keyboard.type(how === 'no-match' ? 'zzqq' : 'asok'); await p.keyboard.press('Enter'); await says('Loading places, then')
+    if (how === 'typed-on') await p.keyboard.type(' m'); if (how === 'escape') await p.keyboard.press('Escape'); if (how === 'click-away') await p.mouse.click(1200, 400)
+    const before = how === 'click-away' ? await title() : first, loaded = p.waitForEvent(how === 'fails' ? 'requestfailed' : 'requestfinished', { predicate: (r) => /places\.json/.test(r.url()), timeout: 9000 }); send(); await loaded
+    if (how === 'goes') { await p.waitForFunction(() => /Asok/.test(document.querySelector('.found-pin')?.textContent) || document.querySelector('.search input').value === 'Asok', null, { timeout: 8000 }); await p.waitForTimeout(1900); want((await title()) === 'Draw your plot', 'slow places: drawing did not start'); want(await p.locator('.found-pin').count(), 'slow places: the place is not marked'); for (const [x, y] of [[620, 330], [760, 330], [760, 450]]) { await p.mouse.click(x, y); await p.waitForTimeout(400) }; want(!(await p.locator('.tray .primary').isDisabled()), 'slow places: clicks did not become corners'); return }
+    if (how === 'no-match') await says('Nothing found'); if (how === 'fails') await says('did not load'); if (how === 'typed-on') await p.waitForSelector('.found li')
+    await p.waitForTimeout(800); want(!(await p.locator('.found-pin').count()) && (await title()) === before, `slow places, ${how}: it still went to a place`)
+  }) }),
   () => run('bad-link', async () => {}, async (p) => { await p.waitForFunction(() => /could not be read/.test(document.querySelector('.notice')?.textContent)) }, HOME + '#garbage'),
 ]
 for (let i = 0; i < all.length; i += 4) await Promise.all(all.slice(i, i + 4).map((f) => f()))

@@ -60,7 +60,8 @@ Facts only: what broke, what the AI got wrong, how it was found, what the tool c
 | Haze hid the plot in far views on a phone, and evening light was almost black. | Screenshots |
 
 | Among towers, neighbouring buildings hid most of the plot and the design. The three examples stand among lower buildings, so none of our tests showed it. Tall buildings in the way now turn to glass, with their outline and shadow kept. | Drawing a plot by hand near Asok on the live site |
-| The road guess was too generous. A side counted as facing a road if one of three points on it was near. A plot on Asok Montri Road was given Sukhumvit Road (30 m) as well, though that road only passes one end of the side. Now a road must run along at least half of the side, within about 23 degrees of it. | The same hand-drawn plot |
+| The road guess was too generous. A side counted as facing a road if one of three points on it was near. A plot on Asok Montri Road was given Sukhumvit Road (30 m) as well, though that road only passes one end of the side. Now a road must run along at least half of the side, within about 23 degrees of it. This changed the main number a lot: an L-shaped plot of about 4,760 m² beside Asok Montri Road went from 47,632 m² to 30,000 m². A second hand-drawn L-shaped plot there went from 64,605 m² to 30,000 m². The AI's first message about this fault said the total might not change. That was wrong. | Another AI session, by drawing an L-shaped plot by hand at Asok on the live site |
+| Pressing Enter in the search box before the list of places had loaded did nothing, and said nothing. The next clicks then zoomed the map instead of drawing. Enter is now remembered: the box says the list is loading, then the map goes to the best match. Typing again or closing the box cancels it. If the list fails or has no match, the box says so. | The same session, using the live site |
 
 ## Tests, last run 30 Dec
 
@@ -80,6 +81,7 @@ Facts only: what broke, what the AI got wrong, how it was found, what the tool c
 - Road guess, on the real map: the Asok plot gets Asok Montri Road only, a corner plot gets both roads, and the examples keep their main roads. Of 1,000 random plots placed along real roads, more than 97% get a road in front.
 - Among towers at Asok: the garden on the plot is visible from the first view and after turning, on laptop and phone. Turning there is as fast as before (typical frame 11 ms).
 - Clicks and searches made while the map is still loading are tested too, with the background map held back.
+- Enter pressed before the list of places has loaded: six cases with the list held back (found, no match, failed, text changed, box closed with Esc, clicked elsewhere). All six fail on the version before the fix.
 - Live site, 29 Dec: the full flow, search and undo, the examples, corners dragged by mouse and finger, rough handling and failed loading all pass on it. 420 of 420 randomly picked files load. A copied link opens the same design on a laptop and a simulated phone, settled after about 2.3 s on this connection. In the first few minutes after the site was created some files answered with error 522. That stopped by itself.
 
 ## Known limits
@@ -88,6 +90,7 @@ Screen
 - Plots with more than 40 corners have no handles in 3D or dots for their sides. Reshape them on the flat map.
 - The whole plot can be moved on the flat map, not in 3D.
 - Buildings under 18 m, raised roads and railways can still stand in front of the plot. Only taller buildings turn to glass.
+- While drawing, two clicks less than a third of a second apart count as a double click, even far apart. A very fast clicker can lose a corner.
 - Search knows districts, stations, roads, lanes and larger landmarks. It does not know house numbers, and some lanes only have a Thai name.
 - Street and park trees are for looks. They do not show where real trees stand.
 
